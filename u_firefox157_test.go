@@ -17,8 +17,8 @@ func TestModernBrowserAutoDefaults(t *testing.T) {
 	if HelloChrome_Auto != HelloChrome_155 {
 		t.Fatalf("HelloChrome_Auto = %s, want %s", HelloChrome_Auto.Str(), HelloChrome_155.Str())
 	}
-	if HelloEdge_Auto != HelloEdge_155 {
-		t.Fatalf("HelloEdge_Auto = %s, want %s", HelloEdge_Auto.Str(), HelloEdge_155.Str())
+	if HelloEdge_Auto != HelloEdge_158 {
+		t.Fatalf("HelloEdge_Auto = %s, want %s", HelloEdge_Auto.Str(), HelloEdge_158.Str())
 	}
 	if HelloIOS_Auto != HelloIOS_26_3 {
 		t.Fatalf("HelloIOS_Auto = %s, want %s", HelloIOS_Auto.Str(), HelloIOS_26_3.Str())

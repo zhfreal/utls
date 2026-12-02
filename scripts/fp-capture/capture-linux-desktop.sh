@@ -195,18 +195,34 @@ EOF
       --screenshot "$PROFILE_DIR/shot.png" \
       "$URL" >/dev/null 2>&1 || true
   elif [[ "$BROWSER" == "opera" ]]; then
-    env -u WAYLAND_DISPLAY timeout -k 2s "$BROWSER_TIMEOUT" xvfb-run -a "$BROWSER_BIN" \
-      --ozone-platform=x11 \
-      --no-proxy-server \
-      --user-data-dir="$PROFILE_DIR" \
-      --host-resolver-rules="MAP ${SNI_HOST} 127.0.0.1" \
-      --no-first-run \
-      --no-default-browser-check \
-      --disable-gpu \
-      --disable-quic \
-      --disable-background-networking \
-      --no-sandbox \
-      "$URL" >/dev/null 2>&1 || true
+    if [[ "$i" -le 5 ]]; then
+      env -u WAYLAND_DISPLAY -u DISPLAY timeout -k 2s "$BROWSER_TIMEOUT" "$BROWSER_BIN" \
+        --headless=new \
+        --dump-dom \
+        --no-proxy-server \
+        --user-data-dir="$PROFILE_DIR" \
+        --host-resolver-rules="MAP ${SNI_HOST} 127.0.0.1" \
+        --no-first-run \
+        --no-default-browser-check \
+        --disable-gpu \
+        --disable-quic \
+        --disable-background-networking \
+        --no-sandbox \
+        "$URL" >"$WORK_DIR/opera-$i.log" 2>&1 || true
+    else
+      env -u WAYLAND_DISPLAY timeout -k 2s "$BROWSER_TIMEOUT" xvfb-run -a "$BROWSER_BIN" \
+        --ozone-platform=x11 \
+        --no-proxy-server \
+        --user-data-dir="$PROFILE_DIR" \
+        --host-resolver-rules="MAP ${SNI_HOST} 127.0.0.1" \
+        --no-first-run \
+        --no-default-browser-check \
+        --disable-gpu \
+        --disable-quic \
+        --disable-background-networking \
+        --no-sandbox \
+        "$URL" >"$WORK_DIR/opera-$i.log" 2>&1 || true
+    fi
   else
     env -u WAYLAND_DISPLAY -u DISPLAY timeout -k 2s "$BROWSER_TIMEOUT" "$BROWSER_BIN" \
       --headless=new \
@@ -224,6 +240,13 @@ EOF
   fi
 done
 
-wait "$SERVER_PID"
+if ! wait "$SERVER_PID"; then
+  SERVER_PID=""
+  if [[ "$BROWSER" == "opera" && -f "$WORK_DIR/opera-1.log" ]]; then
+    echo "[$TARGET] Opera stderr (attempt 1):" >&2
+    head -n 40 "$WORK_DIR/opera-1.log" >&2 || true
+  fi
+  exit 1
+fi
 SERVER_PID=""
 echo "[$TARGET] Capture succeeded -> $OUT_DIR/canonical.json"

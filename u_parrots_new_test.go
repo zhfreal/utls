@@ -165,3 +165,32 @@ func TestMultiKeyShareCycling(t *testing.T) {
 		t.Fatal("CurveP256 shared secret mismatch")
 	}
 }
+
+func TestEdge158OmitsTrustAnchors(t *testing.T) {
+	hasTrustAnchors := func(exts []TLSExtension) bool {
+		for _, ext := range exts {
+			if _, ok := ext.(*TrustAnchorsExtension); ok {
+				return true
+			}
+		}
+		return false
+	}
+
+	for _, id := range []ClientHelloID{HelloEdge_Auto, HelloEdge_158, HelloEdge_155} {
+		uconn := UClient(&net.TCPConn{}, &Config{ServerName: "example.com"}, id)
+		if err := uconn.BuildHandshakeState(); err != nil {
+			t.Fatalf("BuildHandshakeState(%s): %v", id.Str(), err)
+		}
+		if hasTrustAnchors(uconn.Extensions) {
+			t.Fatalf("%s unexpectedly includes TrustAnchorsExtension", id.Str())
+		}
+	}
+
+	chromeConn := UClient(&net.TCPConn{}, &Config{ServerName: "example.com"}, HelloChrome_155)
+	if err := chromeConn.BuildHandshakeState(); err != nil {
+		t.Fatalf("BuildHandshakeState(HelloChrome_155): %v", err)
+	}
+	if !hasTrustAnchors(chromeConn.Extensions) {
+		t.Fatal("HelloChrome_155 should include TrustAnchorsExtension")
+	}
+}

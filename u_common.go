@@ -669,10 +669,11 @@ var (
 	HelloAndroid_14_OkHttp = ClientHelloID{helloAndroid, "14", nil, nil}
 	HelloAndroid_15_OkHttp = ClientHelloID{helloAndroid, "15", nil, nil}
 
-	HelloEdge_Auto = HelloEdge_155
+	HelloEdge_Auto = HelloEdge_158
 	HelloEdge_85   = ClientHelloID{helloEdge, "85", nil, nil}
 	HelloEdge_106  = ClientHelloID{helloEdge, "106", nil, nil}
 	HelloEdge_155  = ClientHelloID{helloEdge, "155", nil, nil}
+	HelloEdge_158  = ClientHelloID{helloEdge, "158", nil, nil}
 
 	HelloSafari_Auto = HelloSafari_26_3
 	HelloSafari_16_0 = ClientHelloID{helloSafari, "16.0", nil, nil}

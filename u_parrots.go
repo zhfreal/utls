@@ -968,7 +968,63 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				&UtlsGREASEExtension{},
 			}),
 		}, nil
-	case HelloChrome_155, HelloEdge_155:
+	case HelloChrome_155, HelloEdge_155, HelloEdge_158:
+		exts := []TLSExtension{
+			&UtlsGREASEExtension{},
+			&SNIExtension{},
+			&ExtendedMasterSecretExtension{},
+			&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
+			&SupportedCurvesExtension{[]CurveID{
+				GREASE_PLACEHOLDER,
+				X25519MLKEM768,
+				X25519,
+				CurveP256,
+				CurveP384,
+			}},
+			&SupportedPointsExtension{SupportedPoints: []byte{
+				0x00, // pointFormatUncompressed
+			}},
+			&SessionTicketExtension{},
+			&ALPNExtension{AlpnProtocols: []string{"h2", "http/1.1"}},
+			&StatusRequestExtension{},
+			&SignatureAlgorithmsExtension{SupportedSignatureAlgorithms: []SignatureScheme{
+				GREASE_PLACEHOLDER,
+				MLDSA44,
+				MLDSA65,
+				MLDSA87,
+				ECDSAWithP256AndSHA256,
+				PSSWithSHA256,
+				PKCS1WithSHA256,
+				ECDSAWithP384AndSHA384,
+				PSSWithSHA384,
+				PKCS1WithSHA384,
+				PSSWithSHA512,
+				PKCS1WithSHA512,
+			}},
+			&SCTExtension{},
+			&KeyShareExtension{[]KeyShare{
+				{Group: CurveID(GREASE_PLACEHOLDER), Data: []byte{0}},
+				{Group: X25519MLKEM768},
+				{Group: X25519},
+			}},
+			&PSKKeyExchangeModesExtension{[]uint8{
+				PskModeDHE,
+			}},
+			&SupportedVersionsExtension{[]uint16{
+				GREASE_PLACEHOLDER,
+				VersionTLS13,
+				VersionTLS12,
+			}},
+			&UtlsCompressCertExtension{[]CertCompressionAlgo{
+				CertCompressionBrotli,
+			}},
+			&ApplicationSettingsExtensionNew{SupportedProtocols: []string{"h2"}},
+		}
+		if id == HelloChrome_155 {
+			// Edge uses the Microsoft Root Program and omits Chrome's trust_anchors extension.
+			exts = append(exts, &TrustAnchorsExtension{TrustAnchorIDs: chrome155TrustAnchorIDs()})
+		}
+		exts = append(exts, BoringGREASEECH(), &UtlsGREASEExtension{})
 		return ClientHelloSpec{
 			CipherSuites: []uint16{
 				GREASE_PLACEHOLDER,
@@ -991,60 +1047,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 			CompressionMethods: []byte{
 				0x00, // compressionNone
 			},
-			Extensions: ShuffleChromeTLSExtensions([]TLSExtension{
-				&UtlsGREASEExtension{},
-				&SNIExtension{},
-				&ExtendedMasterSecretExtension{},
-				&RenegotiationInfoExtension{Renegotiation: RenegotiateOnceAsClient},
-				&SupportedCurvesExtension{[]CurveID{
-					GREASE_PLACEHOLDER,
-					X25519MLKEM768,
-					X25519,
-					CurveP256,
-					CurveP384,
-				}},
-				&SupportedPointsExtension{SupportedPoints: []byte{
-					0x00, // pointFormatUncompressed
-				}},
-				&SessionTicketExtension{},
-				&ALPNExtension{AlpnProtocols: []string{"h2", "http/1.1"}},
-				&StatusRequestExtension{},
-				&SignatureAlgorithmsExtension{SupportedSignatureAlgorithms: []SignatureScheme{
-					GREASE_PLACEHOLDER,
-					MLDSA44,
-					MLDSA65,
-					MLDSA87,
-					ECDSAWithP256AndSHA256,
-					PSSWithSHA256,
-					PKCS1WithSHA256,
-					ECDSAWithP384AndSHA384,
-					PSSWithSHA384,
-					PKCS1WithSHA384,
-					PSSWithSHA512,
-					PKCS1WithSHA512,
-				}},
-				&SCTExtension{},
-				&KeyShareExtension{[]KeyShare{
-					{Group: CurveID(GREASE_PLACEHOLDER), Data: []byte{0}},
-					{Group: X25519MLKEM768},
-					{Group: X25519},
-				}},
-				&PSKKeyExchangeModesExtension{[]uint8{
-					PskModeDHE,
-				}},
-				&SupportedVersionsExtension{[]uint16{
-					GREASE_PLACEHOLDER,
-					VersionTLS13,
-					VersionTLS12,
-				}},
-				&UtlsCompressCertExtension{[]CertCompressionAlgo{
-					CertCompressionBrotli,
-				}},
-				&ApplicationSettingsExtensionNew{SupportedProtocols: []string{"h2"}},
-				&TrustAnchorsExtension{TrustAnchorIDs: chrome155TrustAnchorIDs()},
-				BoringGREASEECH(),
-				&UtlsGREASEExtension{},
-			}),
+			Extensions: ShuffleChromeTLSExtensions(exts),
 		}, nil
 	case HelloFirefox_55, HelloFirefox_56:
 		return ClientHelloSpec{

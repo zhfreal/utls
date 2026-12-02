@@ -75,11 +75,11 @@ capture_firefox_android() {
 
   local apk_url
   apk_url="$(python3 - <<'PY'
-import re, sys, urllib.request
+import re, sys, urllib.parse, urllib.request
 
 base = "https://archive.mozilla.org/pub/fenix/releases/"
 html = urllib.request.urlopen(base, timeout=20).read().decode("utf-8", "ignore")
-versions = re.findall(r'href="([0-9]+\.[0-9]+(?:\.[0-9]+)?)/"', html)
+versions = re.findall(r'href="(?:/pub/fenix/releases/)?([0-9]+\.[0-9]+(?:\.[0-9]+)?)/"', html)
 if not versions:
     sys.stderr.write("No stable Fenix versions found\n")
     sys.exit(1)
@@ -96,17 +96,17 @@ for ver in versions[:5]:
         continue
     apks = re.findall(r'href="([^"]*x86_64\.apk)"', sub_html)
     if apks:
-        print(arch_dir + apks[0])
+        print(urllib.parse.urljoin(arch_dir, apks[0]))
         sys.exit(0)
 
 sys.stderr.write("Could not locate an x86_64 Fenix APK\n")
 sys.exit(1)
 PY
-)"
+)" || return 1
   echo "[$target] Downloading Fenix APK: $apk_url"
   local apk_path="$WORK_DIR/fenix-x86_64.apk"
-  curl -fsSL -o "$apk_path" "$apk_url"
-  adb install -r -g "$apk_path"
+  curl -fsSL -o "$apk_path" "$apk_url" || return 1
+  adb install -r -g "$apk_path" || return 1
 
   local fx_ver
   fx_ver="$(adb shell dumpsys package org.mozilla.firefox | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r[:space:]')"
@@ -128,11 +128,13 @@ PY
   SERVER_PID=$!
 
   local port
-  port="$(wait_for_port "$ready_file")"
-  if [[ -z "$port" ]]; then
+  port="$(wait_for_port "$ready_file")" || {
     echo "[$target] fp-capture server failed to become ready" >&2
-    exit 1
-  fi
+    kill "$SERVER_PID" 2>/dev/null || true
+    wait "$SERVER_PID" 2>/dev/null || true
+    SERVER_PID=""
+    return 1
+  }
 
   for i in $(seq 1 8); do
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then
@@ -146,9 +148,13 @@ PY
     sleep 5
   done
 
-  wait "$SERVER_PID"
+  local rc=0
+  wait "$SERVER_PID" || rc=$?
   SERVER_PID=""
   adb shell am force-stop org.mozilla.firefox || true
+  if [[ $rc -ne 0 ]]; then
+    return $rc
+  fi
   echo "[$target] Capture succeeded -> $target_out/canonical.json"
 }
 
@@ -159,7 +165,7 @@ capture_chrome_android() {
 
   if ! adb shell pm path com.android.chrome >/dev/null 2>&1; then
     echo "[$target] com.android.chrome is not installed on emulator image" >&2
-    exit 1
+    return 1
   fi
 
   local chrome_ver
@@ -185,11 +191,13 @@ capture_chrome_android() {
   SERVER_PID=$!
 
   local port
-  port="$(wait_for_port "$ready_file")"
-  if [[ -z "$port" ]]; then
+  port="$(wait_for_port "$ready_file")" || {
     echo "[$target] fp-capture server failed to become ready" >&2
-    exit 1
-  fi
+    kill "$SERVER_PID" 2>/dev/null || true
+    wait "$SERVER_PID" 2>/dev/null || true
+    SERVER_PID=""
+    return 1
+  }
 
   for i in $(seq 1 8); do
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then
@@ -202,16 +210,29 @@ capture_chrome_android() {
     sleep 5
   done
 
-  wait "$SERVER_PID"
+  local rc=0
+  wait "$SERVER_PID" || rc=$?
   SERVER_PID=""
   adb shell am force-stop com.android.chrome || true
+  if [[ $rc -ne 0 ]]; then
+    return $rc
+  fi
   echo "[$target] Capture succeeded -> $target_out/canonical.json"
 }
 
+OVERALL_RC=0
 if should_run "firefox-android"; then
-  capture_firefox_android
+  if ! capture_firefox_android; then
+    echo "[firefox-android] capture failed" >&2
+    OVERALL_RC=1
+  fi
 fi
 
 if should_run "chrome-android"; then
-  capture_chrome_android
+  if ! capture_chrome_android; then
+    echo "[chrome-android] capture failed" >&2
+    OVERALL_RC=1
+  fi
 fi
+
+exit "$OVERALL_RC"
