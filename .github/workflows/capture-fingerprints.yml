@@ -56,13 +56,13 @@ jobs:
     steps:
       - name: Check target selection
         if: env.TARGET_SELECTED == 'true'
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Set up Go
         if: env.TARGET_SELECTED == 'true'
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
-          go-version: '1.24'
+          go-version-file: go.mod
 
       - name: Build fp-capture
         if: env.TARGET_SELECTED == 'true'
@@ -74,7 +74,7 @@ jobs:
 
       - name: Upload ${{ matrix.target }} artifact
         if: always() && env.TARGET_SELECTED == 'true' && hashFiles(format('_out/{0}/canonical.json', matrix.target)) != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fp-${{ matrix.target }}
           path: _out/${{ matrix.target }}
@@ -92,11 +92,11 @@ jobs:
     env:
       CGO_ENABLED: '0'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
-          go-version: '1.24'
+          go-version-file: go.mod
 
       - name: Build fp-capture
         run: go build -o /tmp/fp-capture ./cmd/fp-capture
@@ -115,7 +115,7 @@ jobs:
             inputs.targets == 'all' ||
             contains(format(',{0},', inputs.targets), ',safari-macos,')
           ) && hashFiles('_out/safari-macos/canonical.json') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fp-safari-macos
           path: _out/safari-macos
@@ -135,7 +135,7 @@ jobs:
             inputs.targets == 'all' ||
             contains(format(',{0},', inputs.targets), ',ios-safari-simulator,')
           ) && hashFiles('_out/ios-safari-simulator/canonical.json') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fp-ios-safari-simulator
           path: _out/ios-safari-simulator
@@ -155,11 +155,11 @@ jobs:
       ANDROID_TARGETS: >-
         ${{ github.event_name != 'workflow_dispatch' && 'all' || inputs.targets }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
-          go-version: '1.24'
+          go-version-file: go.mod
 
       - name: Build fp-capture
         run: go build -o /tmp/fp-capture ./cmd/fp-capture
@@ -185,7 +185,7 @@ jobs:
 
       - name: Upload firefox-android artifact
         if: always() && hashFiles('_out/firefox-android/canonical.json') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fp-firefox-android
           path: _out/firefox-android
@@ -193,7 +193,7 @@ jobs:
 
       - name: Upload chrome-android artifact
         if: always() && hashFiles('_out/chrome-android/canonical.json') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fp-chrome-android
           path: _out/chrome-android
@@ -208,15 +208,15 @@ jobs:
     env:
       CGO_ENABLED: '0'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
-          go-version: '1.24'
+          go-version-file: go.mod
 
       - name: Download Chrome Linux metadata (if available)
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: fp-chrome-linux
           path: _chrome_meta
@@ -237,7 +237,7 @@ jobs:
             -go-out _out/chromium-roots/chromium_trust_anchors.go.txt
 
       - name: Upload chromium-roots artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fp-chromium-roots
           path: _out/chromium-roots
@@ -255,25 +255,25 @@ jobs:
     env:
       CGO_ENABLED: '0'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
-          go-version: '1.24'
+          go-version-file: go.mod
 
       - name: Prepare capture workspace
         run: mkdir -p _captured
 
       - name: Download captured fingerprint artifacts
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: fp-*
           path: _captured
 
       - name: Upload combined raw capture bundle
         if: hashFiles('_captured/**') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: browser-fingerprints-raw-bundle
           path: _captured
@@ -300,7 +300,7 @@ jobs:
 
       - name: Create or update pull request
         if: steps.merge.outputs.changed == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.create_pr))
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8
         with:
           base: ${{ github.ref_name }}
           branch: chore/update-browser-fingerprints

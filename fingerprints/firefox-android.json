@@ -1,0 +1,403 @@
+{
+  "schema_version": 1,
+  "meta": {
+    "target": "firefox-android",
+    "browser": "firefox-android",
+    "browser_version": "161.0",
+    "os": "android",
+    "arch": "x86_64",
+    "transport": "tcp"
+  },
+  "sample_count": 5,
+  "record_version": {
+    "id": 769,
+    "id_hex": "0x0301",
+    "name": "TLS1.0"
+  },
+  "handshake_version": {
+    "id": 771,
+    "id_hex": "0x0303",
+    "name": "TLS1.2"
+  },
+  "session_id_len": 32,
+  "cipher_suites": [
+    {
+      "id": 4865,
+      "id_hex": "0x1301",
+      "name": "TLS_AES_128_GCM_SHA256"
+    },
+    {
+      "id": 4867,
+      "id_hex": "0x1303",
+      "name": "TLS_CHACHA20_POLY1305_SHA256"
+    },
+    {
+      "id": 4866,
+      "id_hex": "0x1302",
+      "name": "TLS_AES_256_GCM_SHA384"
+    },
+    {
+      "id": 49195,
+      "id_hex": "0xc02b",
+      "name": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256"
+    },
+    {
+      "id": 49199,
+      "id_hex": "0xc02f",
+      "name": "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
+    },
+    {
+      "id": 52393,
+      "id_hex": "0xcca9",
+      "name": "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256"
+    },
+    {
+      "id": 52392,
+      "id_hex": "0xcca8",
+      "name": "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256"
+    },
+    {
+      "id": 49196,
+      "id_hex": "0xc02c",
+      "name": "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384"
+    },
+    {
+      "id": 49200,
+      "id_hex": "0xc030",
+      "name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+    },
+    {
+      "id": 49171,
+      "id_hex": "0xc013",
+      "name": "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA"
+    },
+    {
+      "id": 49172,
+      "id_hex": "0xc014",
+      "name": "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA"
+    },
+    {
+      "id": 156,
+      "id_hex": "0x009c",
+      "name": "TLS_RSA_WITH_AES_128_GCM_SHA256"
+    },
+    {
+      "id": 157,
+      "id_hex": "0x009d",
+      "name": "TLS_RSA_WITH_AES_256_GCM_SHA384"
+    },
+    {
+      "id": 47,
+      "id_hex": "0x002f",
+      "name": "TLS_RSA_WITH_AES_128_CBC_SHA"
+    },
+    {
+      "id": 53,
+      "id_hex": "0x0035",
+      "name": "TLS_RSA_WITH_AES_256_CBC_SHA"
+    }
+  ],
+  "compression_methods": "AA==",
+  "extension_order_shuffled": false,
+  "grease": {
+    "cipher_suite": false,
+    "extension_count": 0,
+    "supported_group": false,
+    "supported_version": false,
+    "key_share": false,
+    "signature_scheme": false
+  },
+  "canonical_extensions": [
+    {
+      "id": 0,
+      "id_hex": "0x0000",
+      "name": "server_name",
+      "raw_len": 0,
+      "sni_present": true
+    },
+    {
+      "id": 23,
+      "id_hex": "0x0017",
+      "name": "extended_master_secret",
+      "raw_len": 0
+    },
+    {
+      "id": 65281,
+      "id_hex": "0xff01",
+      "name": "renegotiation_info",
+      "raw_len": 1,
+      "renegotiation_info_hex": "00"
+    },
+    {
+      "id": 10,
+      "id_hex": "0x000a",
+      "name": "supported_groups",
+      "raw_len": 12,
+      "supported_groups": [
+        {
+          "id": 4588,
+          "id_hex": "0x11ec",
+          "name": "X25519MLKEM768"
+        },
+        {
+          "id": 29,
+          "id_hex": "0x001d",
+          "name": "x25519"
+        },
+        {
+          "id": 23,
+          "id_hex": "0x0017",
+          "name": "secp256r1"
+        },
+        {
+          "id": 24,
+          "id_hex": "0x0018",
+          "name": "secp384r1"
+        },
+        {
+          "id": 25,
+          "id_hex": "0x0019",
+          "name": "secp521r1"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "id_hex": "0x000b",
+      "name": "ec_point_formats",
+      "raw_len": 2,
+      "ec_point_formats": "AA=="
+    },
+    {
+      "id": 35,
+      "id_hex": "0x0023",
+      "name": "session_ticket",
+      "raw_len": 0
+    },
+    {
+      "id": 16,
+      "id_hex": "0x0010",
+      "name": "application_layer_protocol_negotiation",
+      "raw_len": 14,
+      "alpn": [
+        "h2",
+        "http/1.1"
+      ]
+    },
+    {
+      "id": 5,
+      "id_hex": "0x0005",
+      "name": "status_request",
+      "raw_len": 5,
+      "status_request_hex": "0100000000"
+    },
+    {
+      "id": 34,
+      "id_hex": "0x0022",
+      "name": "delegated_credentials",
+      "raw_len": 10,
+      "signature_algorithms": [
+        {
+          "id": 1027,
+          "id_hex": "0x0403",
+          "name": "ecdsa_secp256r1_sha256"
+        },
+        {
+          "id": 1283,
+          "id_hex": "0x0503",
+          "name": "ecdsa_secp384r1_sha384"
+        },
+        {
+          "id": 1539,
+          "id_hex": "0x0603",
+          "name": "ecdsa_secp521r1_sha512"
+        },
+        {
+          "id": 515,
+          "id_hex": "0x0203",
+          "name": "ecdsa_sha1"
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "id_hex": "0x0012",
+      "name": "signed_certificate_timestamp",
+      "raw_len": 0
+    },
+    {
+      "id": 51,
+      "id_hex": "0x0033",
+      "name": "key_share",
+      "raw_len": 0,
+      "key_shares": [
+        {
+          "group": "X25519MLKEM768",
+          "group_id": 4588,
+          "group_hex": "0x11ec",
+          "key_len": 1216
+        },
+        {
+          "group": "x25519",
+          "group_id": 29,
+          "group_hex": "0x001d",
+          "key_len": 32
+        },
+        {
+          "group": "secp256r1",
+          "group_id": 23,
+          "group_hex": "0x0017",
+          "key_len": 65
+        }
+      ]
+    },
+    {
+      "id": 43,
+      "id_hex": "0x002b",
+      "name": "supported_versions",
+      "raw_len": 5,
+      "supported_versions": [
+        {
+          "id": 772,
+          "id_hex": "0x0304",
+          "name": "TLS1.3"
+        },
+        {
+          "id": 771,
+          "id_hex": "0x0303",
+          "name": "TLS1.2"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "id_hex": "0x000d",
+      "name": "signature_algorithms",
+      "raw_len": 24,
+      "signature_algorithms": [
+        {
+          "id": 1027,
+          "id_hex": "0x0403",
+          "name": "ecdsa_secp256r1_sha256"
+        },
+        {
+          "id": 1283,
+          "id_hex": "0x0503",
+          "name": "ecdsa_secp384r1_sha384"
+        },
+        {
+          "id": 1539,
+          "id_hex": "0x0603",
+          "name": "ecdsa_secp521r1_sha512"
+        },
+        {
+          "id": 2052,
+          "id_hex": "0x0804",
+          "name": "rsa_pss_rsae_sha256"
+        },
+        {
+          "id": 2053,
+          "id_hex": "0x0805",
+          "name": "rsa_pss_rsae_sha384"
+        },
+        {
+          "id": 2054,
+          "id_hex": "0x0806",
+          "name": "rsa_pss_rsae_sha512"
+        },
+        {
+          "id": 1025,
+          "id_hex": "0x0401",
+          "name": "rsa_pkcs1_sha256"
+        },
+        {
+          "id": 1281,
+          "id_hex": "0x0501",
+          "name": "rsa_pkcs1_sha384"
+        },
+        {
+          "id": 1537,
+          "id_hex": "0x0601",
+          "name": "rsa_pkcs1_sha512"
+        },
+        {
+          "id": 515,
+          "id_hex": "0x0203",
+          "name": "ecdsa_sha1"
+        },
+        {
+          "id": 513,
+          "id_hex": "0x0201",
+          "name": "rsa_pkcs1_sha1"
+        }
+      ]
+    },
+    {
+      "id": 45,
+      "id_hex": "0x002d",
+      "name": "psk_key_exchange_modes",
+      "raw_len": 2,
+      "psk_modes": "AQ=="
+    },
+    {
+      "id": 28,
+      "id_hex": "0x001c",
+      "name": "record_size_limit",
+      "raw_len": 2,
+      "record_size_limit": 16385
+    },
+    {
+      "id": 27,
+      "id_hex": "0x001b",
+      "name": "compress_certificate",
+      "raw_len": 7,
+      "cert_compression": [
+        {
+          "id": 1,
+          "id_hex": "0x0001",
+          "name": "zlib"
+        },
+        {
+          "id": 2,
+          "id_hex": "0x0002",
+          "name": "brotli"
+        },
+        {
+          "id": 3,
+          "id_hex": "0x0003",
+          "name": "zstd"
+        }
+      ]
+    },
+    {
+      "id": 65037,
+      "id_hex": "0xfe0d",
+      "name": "encrypted_client_hello",
+      "raw_len": 0,
+      "ech": {
+        "client_hello_type": 0,
+        "kdf_id": 0,
+        "aead_id": 0,
+        "enc_key_len": 32
+      }
+    }
+  ],
+  "observed_ech_cipher_suites": [
+    "0x0001/0x0001",
+    "0x0001/0x0003"
+  ],
+  "observed_ech_payload_lens": [
+    240
+  ],
+  "ja3_sample0": "771,4865-4867-4866-49195-49199-52393-52392-49196-49200-49171-49172-156-157-47-53,0-23-65281-10-11-35-16-5-34-18-51-43-13-45-28-27-65037,4588-29-23-24-25,0",
+  "ja3_sample0_hash": "9d42e90b0225e779f03141ddcd699df2",
+  "ja3_sorted": "771,4865-4867-4866-49195-49199-52393-52392-49196-49200-49171-49172-156-157-47-53,0-5-10-11-13-16-18-23-27-28-34-35-43-45-51-65037-65281,4588-29-23-24-25,0",
+  "ja3_sorted_hash": "f9c6a2c424206e61efb6c1a6325596b5",
+  "ja4": "t13d1517h2_8daaf6152771_3cbfd9057e0d",
+  "utls": {
+    "strict_ok": true,
+    "blunt_ok": true,
+    "parsed_extension_count": 17
+  },
+  "fingerprint_hash": "6f40d1b3559802edbf4cd673670d956ac5c88c492452cbccb2ac72fbc16f0082"
+}
