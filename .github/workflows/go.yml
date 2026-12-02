@@ -5,10 +5,18 @@ name: "Go"
 
 on:
   push:
+    paths-ignore:
+      - 'fingerprints/**'
+      - '**/*.md'
   pull_request:
+    paths-ignore:
+      - 'fingerprints/**'
+      - '**/*.md'
+  workflow_dispatch:
 
 jobs:
   build:
+    timeout-minutes: 15
     strategy:
       matrix:
         os:
@@ -18,13 +26,10 @@ jobs:
           - 'ubuntu-24.04-arm' # arm64 linux
           - 'macos-15-intel' # amd64 macos
         go-version:
+          - '1.27'
           - '1.26'
           - '1.25'
           - '1.24'
-          - '1.23'
-          - '1.22'
-          - '1.21'
-          - '1.20'
       fail-fast: false
     runs-on: ${{ matrix.os }}
     defaults:
