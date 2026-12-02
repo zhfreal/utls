@@ -2,11 +2,12 @@
 
 | Target | Browser | Version | OS/Arch | JA4 | uTLS Strict | uTLS Blunt | Shuffled | Canonical Hash | Status |
 | :--- | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :--- | :--- |
+| `chrome-android` | chrome-android | `124.0.6367.219` | `android/x86_64` | `t13d1516h2_8daaf6152771_02713d6af862` | true | true | true | `a2f0e3bf13ad` | added (new target) |
 | `chrome-linux` | chrome | `158.0.8127.36` | `linux/amd64` | `t13d1517h2_8daaf6152771_cb7bf5808d99` | true | true | true | `98b67d28be14` | unchanged |
 | `edge-linux` | edge | `158.0.4370.33` | `linux/amd64` | `t13d1516h2_8daaf6152771_806a8c22fdea` | true | true | true | `a4fa8b5957ee` | unchanged |
 | `firefox-linux` | firefox | `161.0` | `linux/amd64` | `t13d1517h2_8daaf6152771_3cbfd9057e0d` | true | true | false | `6f40d1b35598` | unchanged |
-| `ios-safari-simulator` | ios-safari | `iOS 26.5 Simulator (iPhone Air)` | `ios-simulator/arm64` | `t13d2013h2_a09f3c656075_7f0f34a4126d` | true | true | false | `f72611b0f184` | added (new target) |
-| `safari-macos` | safari | `27.2 (macOS 26.7.2)` | `macos/arm64` | `t13d2013h2_a09f3c656075_7f0f34a4126d` | true | true | false | `f72611b0f184` | added (new target) |
+| `ios-safari-simulator` | ios-safari | `iOS 26.5 Simulator (iPhone Air)` | `ios-simulator/arm64` | `t13d2013h2_a09f3c656075_7f0f34a4126d` | true | true | false | `f72611b0f184` | unchanged |
+| `safari-macos` | safari | `27.2 (macOS 26.7.2)` | `macos/arm64` | `t13d2013h2_a09f3c656075_7f0f34a4126d` | true | true | false | `f72611b0f184` | unchanged |
 
 ## Chromium Root Store Trust Anchor IDs
 

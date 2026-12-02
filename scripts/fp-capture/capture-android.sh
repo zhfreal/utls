@@ -140,21 +140,33 @@ PY
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then
       break
     fi
-    adb shell am force-stop org.mozilla.firefox || true
-    adb shell am start -a android.intent.action.VIEW \
-      -n org.mozilla.firefox/.App \
-      -d "https://${SNI_HOST}:${port}/sample-${i}" >/dev/null 2>&1 || \
-      adb shell am start -a android.intent.action.VIEW -d "https://${SNI_HOST}:${port}/sample-${i}" org.mozilla.firefox >/dev/null 2>&1 || true
-    sleep 5
+    echo "[$target] Opening sample-${i} via IntentReceiverActivity"
+    adb shell am start -W -a android.intent.action.VIEW \
+      -n org.mozilla.firefox/org.mozilla.fenix.IntentReceiverActivity \
+      -d "https://${SNI_HOST}:${port}/sample-${i}" || \
+      adb shell am start -W -a android.intent.action.VIEW -d "https://${SNI_HOST}:${port}/sample-${i}" org.mozilla.firefox || true
+    local wait_secs=6
+    if [[ "$i" -eq 1 ]]; then
+      wait_secs=15
+    fi
+    for _ in $(seq 1 "$wait_secs"); do
+      if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+        break
+      fi
+      sleep 1
+    done
   done
 
   local rc=0
   wait "$SERVER_PID" || rc=$?
   SERVER_PID=""
-  adb shell am force-stop org.mozilla.firefox || true
   if [[ $rc -ne 0 ]]; then
+    echo "[$target] Recent emulator logcat (GeckoConsole/Fenix/ActivityTaskManager):" >&2
+    adb logcat -d -s GeckoConsole:* Fenix:* ActivityTaskManager:* 2>/dev/null | tail -n 25 >&2 || true
+    adb shell am force-stop org.mozilla.firefox || true
     return $rc
   fi
+  adb shell am force-stop org.mozilla.firefox || true
   echo "[$target] Capture succeeded -> $target_out/canonical.json"
 }
 

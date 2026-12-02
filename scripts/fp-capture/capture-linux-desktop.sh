@@ -24,7 +24,7 @@ cleanup() {
     kill "$SERVER_PID" 2>/dev/null || true
     wait "$SERVER_PID" 2>/dev/null || true
   fi
-  rm -rf "$WORK_DIR"
+  rm -rf "$WORK_DIR" 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -207,6 +207,7 @@ EOF
         --disable-gpu \
         --disable-quic \
         --disable-background-networking \
+        --disable-crash-reporter \
         --no-sandbox \
         "$URL" >"$WORK_DIR/opera-$i.log" 2>&1 || true
     else
@@ -220,6 +221,7 @@ EOF
         --disable-gpu \
         --disable-quic \
         --disable-background-networking \
+        --disable-crash-reporter \
         --no-sandbox \
         "$URL" >"$WORK_DIR/opera-$i.log" 2>&1 || true
     fi

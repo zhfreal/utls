@@ -73,7 +73,7 @@ jobs:
         run: ./scripts/fp-capture/capture-linux-desktop.sh "${{ matrix.target }}" /tmp/fp-capture "_out/${{ matrix.target }}"
 
       - name: Upload ${{ matrix.target }} artifact
-        if: env.TARGET_SELECTED == 'true'
+        if: always() && env.TARGET_SELECTED == 'true' && hashFiles(format('_out/{0}/canonical.json', matrix.target)) != ''
         uses: actions/upload-artifact@v4
         with:
           name: fp-${{ matrix.target }}
