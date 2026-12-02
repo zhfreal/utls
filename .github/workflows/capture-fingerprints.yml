@@ -1,0 +1,310 @@
+name: Capture Browser Fingerprints
+
+on:
+  push:
+    branches:
+      - main-patched
+    paths:
+      - '.github/workflows/capture-fingerprints.yml'
+      - 'scripts/fp-capture/**'
+      - 'cmd/fp-capture/**'
+  schedule:
+    # Weekly on Monday at 03:00 UTC
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: 'Comma-separated targets or "all" (chrome-linux,firefox-linux,opera-linux,edge-linux,safari-macos,ios-safari-simulator,firefox-android,chrome-android)'
+        required: false
+        default: 'all'
+        type: string
+      create_pr:
+        description: 'Open or update a PR when canonical fingerprints change'
+        required: false
+        default: true
+        type: boolean
+      force_update:
+        description: 'Force updating canonical files even when fingerprint hashes match'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  linux-desktop:
+    name: Linux (${{ matrix.target }})
+    timeout-minutes: 15
+    if: >-
+      github.event_name != 'workflow_dispatch' ||
+      inputs.targets == 'all' ||
+      contains(format(',{0},', inputs.targets), ',chrome-linux,') ||
+      contains(format(',{0},', inputs.targets), ',firefox-linux,') ||
+      contains(format(',{0},', inputs.targets), ',opera-linux,') ||
+      contains(format(',{0},', inputs.targets), ',edge-linux,')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - chrome-linux
+          - firefox-linux
+          - opera-linux
+          - edge-linux
+    env:
+      CGO_ENABLED: '0'
+      TARGET_SELECTED: >-
+        ${{ github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || contains(format(',{0},', inputs.targets), format(',{0},', matrix.target)) }}
+    steps:
+      - name: Check target selection
+        if: env.TARGET_SELECTED == 'true'
+        uses: actions/checkout@v5
+
+      - name: Set up Go
+        if: env.TARGET_SELECTED == 'true'
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.24'
+
+      - name: Build fp-capture
+        if: env.TARGET_SELECTED == 'true'
+        run: go build -o /tmp/fp-capture ./cmd/fp-capture
+
+      - name: Capture ${{ matrix.target }}
+        if: env.TARGET_SELECTED == 'true'
+        run: ./scripts/fp-capture/capture-linux-desktop.sh "${{ matrix.target }}" /tmp/fp-capture "_out/${{ matrix.target }}"
+
+      - name: Upload ${{ matrix.target }} artifact
+        if: env.TARGET_SELECTED == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fp-${{ matrix.target }}
+          path: _out/${{ matrix.target }}
+          retention-days: 14
+
+  macos-safari:
+    name: macOS & iOS Simulator Safari
+    timeout-minutes: 20
+    if: >-
+      github.event_name != 'workflow_dispatch' ||
+      inputs.targets == 'all' ||
+      contains(format(',{0},', inputs.targets), ',safari-macos,') ||
+      contains(format(',{0},', inputs.targets), ',ios-safari-simulator,')
+    runs-on: macos-latest
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.24'
+
+      - name: Build fp-capture
+        run: go build -o /tmp/fp-capture ./cmd/fp-capture
+
+      - name: Capture macOS Safari
+        if: >-
+          github.event_name != 'workflow_dispatch' ||
+          inputs.targets == 'all' ||
+          contains(format(',{0},', inputs.targets), ',safari-macos,')
+        run: ./scripts/fp-capture/capture-macos.sh safari-macos /tmp/fp-capture _out/safari-macos
+
+      - name: Upload safari-macos artifact
+        if: >-
+          always() && (
+            github.event_name != 'workflow_dispatch' ||
+            inputs.targets == 'all' ||
+            contains(format(',{0},', inputs.targets), ',safari-macos,')
+          ) && hashFiles('_out/safari-macos/canonical.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: fp-safari-macos
+          path: _out/safari-macos
+          retention-days: 14
+
+      - name: Capture iOS Safari (Simulator)
+        if: >-
+          github.event_name != 'workflow_dispatch' ||
+          inputs.targets == 'all' ||
+          contains(format(',{0},', inputs.targets), ',ios-safari-simulator,')
+        run: ./scripts/fp-capture/capture-macos.sh ios-safari-simulator /tmp/fp-capture _out/ios-safari-simulator
+
+      - name: Upload ios-safari-simulator artifact
+        if: >-
+          always() && (
+            github.event_name != 'workflow_dispatch' ||
+            inputs.targets == 'all' ||
+            contains(format(',{0},', inputs.targets), ',ios-safari-simulator,')
+          ) && hashFiles('_out/ios-safari-simulator/canonical.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: fp-ios-safari-simulator
+          path: _out/ios-safari-simulator
+          retention-days: 14
+
+  android-mobile:
+    name: Android Emulator (Firefox & Chrome)
+    timeout-minutes: 25
+    if: >-
+      github.event_name != 'workflow_dispatch' ||
+      inputs.targets == 'all' ||
+      contains(format(',{0},', inputs.targets), ',firefox-android,') ||
+      contains(format(',{0},', inputs.targets), ',chrome-android,')
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: '0'
+      ANDROID_TARGETS: >-
+        ${{ github.event_name != 'workflow_dispatch' && 'all' || inputs.targets }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.24'
+
+      - name: Build fp-capture
+        run: go build -o /tmp/fp-capture ./cmd/fp-capture
+
+      - name: Enable KVM permissions
+        run: |
+          if [ -e /dev/kvm ]; then
+            sudo chmod a+rw /dev/kvm
+          else
+            echo "Warning: /dev/kvm not present; emulator may be slow or fail" >&2
+          fi
+
+      - name: Run Android Emulator captures
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: ./scripts/fp-capture/capture-android.sh /tmp/fp-capture _out "${ANDROID_TARGETS}"
+
+      - name: Upload firefox-android artifact
+        if: always() && hashFiles('_out/firefox-android/canonical.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: fp-firefox-android
+          path: _out/firefox-android
+          retention-days: 14
+
+      - name: Upload chrome-android artifact
+        if: always() && hashFiles('_out/chrome-android/canonical.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: fp-chrome-android
+          path: _out/chrome-android
+          retention-days: 14
+
+  chromium-roots:
+    name: Chromium Root Store Trust Anchor IDs
+    timeout-minutes: 10
+    needs: [linux-desktop]
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.24'
+
+      - name: Download Chrome Linux metadata (if available)
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: fp-chrome-linux
+          path: _chrome_meta
+
+      - name: Fetch Chromium root_store.textproto
+        run: |
+          TAG="main"
+          if [ -f _chrome_meta/canonical.json ]; then
+            DETECTED="$(python3 -c 'import json; print(json.load(open("_chrome_meta/canonical.json")).get("meta", {}).get("browser_version", ""))')"
+            if [ -n "$DETECTED" ]; then
+              TAG="$DETECTED"
+            fi
+          fi
+          mkdir -p _out/chromium-roots
+          go run ./cmd/fp-capture chromium-roots \
+            -tag "$TAG" \
+            -out _out/chromium-roots/chromium_root_store.json \
+            -go-out _out/chromium-roots/chromium_trust_anchors.go.txt
+
+      - name: Upload chromium-roots artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fp-chromium-roots
+          path: _out/chromium-roots
+          retention-days: 14
+
+  aggregate:
+    name: Aggregate & Update Fingerprints
+    timeout-minutes: 10
+    needs: [linux-desktop, macos-safari, android-mobile, chromium-roots]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.24'
+
+      - name: Prepare capture workspace
+        run: mkdir -p _captured
+
+      - name: Download captured fingerprint artifacts
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: fp-*
+          path: _captured
+
+      - name: Upload combined raw capture bundle
+        if: hashFiles('_captured/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-fingerprints-raw-bundle
+          path: _captured
+          retention-days: 30
+
+      - name: Merge canonical fingerprints
+        id: merge
+        run: |
+          FORCE_FLAG=""
+          if [ "${{ inputs.force_update }}" = "true" ]; then
+            FORCE_FLAG="-force"
+          fi
+          go run ./cmd/fp-capture merge \
+            -input-dir _captured \
+            -fingerprints-dir fingerprints \
+            -summary-out _merge_summary.md \
+            -pr-body-out _pr_body.md \
+            -github-output "$GITHUB_OUTPUT" \
+            $FORCE_FLAG
+
+      - name: Write job summary
+        if: always() && hashFiles('_merge_summary.md') != ''
+        run: cat _merge_summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create or update pull request
+        if: steps.merge.outputs.changed == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.create_pr))
+        uses: peter-evans/create-pull-request@v7
+        with:
+          base: ${{ github.ref_name }}
+          branch: chore/update-browser-fingerprints
+          commit-message: 'chore(fingerprints): update captured browser TLS snapshots'
+          title: 'chore(fingerprints): update browser TLS fingerprints'
+          body-path: _pr_body.md
+          add-paths: fingerprints/
