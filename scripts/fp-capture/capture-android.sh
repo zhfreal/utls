@@ -272,7 +272,6 @@ import json, struct, sys, urllib.request
 pkg = sys.argv[1]
 emu_abis = [a.strip() for a in sys.argv[2].split(",") if a.strip()]
 sdk = int(sys.argv[3]) if sys.argv[3].isdigit() else 35
-allow_aab = sdk <= 33
 headers = {"User-Agent": "Mozilla/5.0"}
 
 def fetch_json(url):
@@ -333,9 +332,8 @@ for item in candidates:
     path = f.get("path") or ""
     ver = f.get("vername") or ""
     filesize = int(f.get("filesize") or 0)
-    is_aab = node.get("aab") is not None
-    if is_aab and not allow_aab:
-        sys.stderr.write(f"[aptoide] skip {pkg} ver={ver} (split AAB on sdk={sdk})\n")
+    if node.get("aab") is not None:
+        sys.stderr.write(f"[aptoide] skip {pkg} ver={ver} (incomplete split AAB)\n")
         continue
     if not path or filesize < 50_000_000:
         sys.stderr.write(f"[aptoide] skip {pkg} ver={ver} size={filesize} (stub or missing path)\n")
@@ -345,24 +343,19 @@ for item in candidates:
     except Exception as e:
         sys.stderr.write(f"[aptoide] peek error for {pkg} ver={ver}: {e}\n")
         continue
-    splits = [s.get("path") for s in (node.get("aab") or {}).get("splits", []) if s.get("path")]
-    sys.stderr.write(f"[aptoide] candidate {pkg} ver={ver} size={filesize} abis={abis} splits={len(splits)}\n")
+    sys.stderr.write(f"[aptoide] candidate {pkg} ver={ver} size={filesize} abis={abis}\n")
     if abis is None:
         continue
-    if is_aab and len(abis) == 0:
-        sys.stderr.write(f"[aptoide] skip {pkg} ver={ver} (AAB base lacks native libs)\n")
-        continue
     if len(abis) == 0 or any(a in emu_abis for a in abis):
-        prefer_arm64 = 0 if "arm64-v8a" in abis else 1
-        matched.append((prefer_arm64, f"{ver}|{path}|{','.join(splits)}"))
+        matched.append(f"{ver}|{path}|")
+        if len(matched) >= 3:
+            break
 
 if not matched:
-    sys.stderr.write(f"[aptoide] no compatible APK found for {pkg} on {emu_abis} (sdk={sdk})\n")
+    sys.stderr.write(f"[aptoide] no compatible standalone APK found for {pkg} on {emu_abis} (sdk={sdk})\n")
     sys.exit(1)
 
-# Emit arm64-v8a / newest first so callers can fall back if an AAB install fails.
-matched.sort(key=lambda x: x[0])
-for _, line in matched[:3]:
+for line in matched:
     print(line)
 PY
 }
