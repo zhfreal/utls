@@ -79,7 +79,7 @@ install_opera() {
       | sudo tee /etc/apt/sources.list.d/opera-stable.list >/dev/null
     sudo apt-get update -qq
     echo "opera-stable opera-stable/add-deb-source boolean false" | sudo debconf-set-selections
-    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq opera-stable
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq gsettings-desktop-schemas opera-stable
   fi
 }
 

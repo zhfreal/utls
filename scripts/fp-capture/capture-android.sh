@@ -385,15 +385,15 @@ install_aptoide_apks() {
 
   if [[ ${#apks[@]} -gt 1 ]]; then
     echo "[$target] Installing ${#apks[@]} APKs via adb install-multiple..."
-    if ! run_with_timeout 300 adb install-multiple -r -g "${apks[@]}" 2>&1; then
+    if ! run_with_timeout 360 adb install-multiple -r -g "${apks[@]}" 2>&1; then
       echo "[$target] install-multiple failed, retrying with -d..." >&2
-      run_with_timeout 300 adb install-multiple -r -d -g "${apks[@]}" || return 1
+      run_with_timeout 360 adb install-multiple -r -d -g "${apks[@]}" || return 1
     fi
   else
     echo "[$target] Installing standalone APK via adb install..."
-    if ! run_with_timeout 300 adb install -r -g "${apks[0]}" 2>&1; then
+    if ! run_with_timeout 360 adb install -r -g "${apks[0]}" 2>&1; then
       echo "[$target] adb install failed, retrying with -d..." >&2
-      run_with_timeout 300 adb install -r -d -g "${apks[0]}" || return 1
+      run_with_timeout 360 adb install -r -d -g "${apks[0]}" || return 1
     fi
   fi
 }
@@ -643,7 +643,7 @@ capture_edge_android() {
   if curl -fsSL --connect-timeout 20 --max-time 240 --retry 2 -A "Mozilla/5.0" -o "$edge_apk" "https://d.apkpure.com/b/APK/com.microsoft.emmx?version=latest" && \
      python3 -c 'import zipfile,sys; zipfile.ZipFile(sys.argv[1]).namelist()' "$edge_apk" >/dev/null 2>&1; then
     echo "[$target] Installing standalone APKPure Edge APK via adb install..."
-    if run_with_timeout 240 adb install -r -g "$edge_apk" 2>&1; then
+    if run_with_timeout 360 adb install -r -g "$edge_apk" 2>&1; then
       installed=1
     else
       echo "[$target] APKPure Edge adb install failed, falling back to Aptoide..." >&2
@@ -683,7 +683,7 @@ capture_edge_android() {
     -ready-file "$ready_file" \
     -expected-sni "$SNI_HOST" \
     -samples "$SAMPLES" \
-    -timeout 240s \
+    -timeout 360s \
     -artifact-dir "$target_out" &
   SERVER_PID=$!
 
@@ -703,23 +703,23 @@ capture_edge_android() {
     fi
     echo "[$target] Opening sample-${i} in Edge"
     if [[ -n "$view_component" ]]; then
-      run_with_timeout 20 adb shell am start -a android.intent.action.VIEW \
+      run_with_timeout 45 adb shell am start -a android.intent.action.VIEW \
         -n "$view_component" \
         -d "https://${SNI_HOST}:${port}/sample-${i}" || \
-        run_with_timeout 20 adb shell am start -a android.intent.action.VIEW \
+        run_with_timeout 45 adb shell am start -a android.intent.action.VIEW \
           -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.microsoft.emmx || true
     else
-      run_with_timeout 20 adb shell am start -a android.intent.action.VIEW \
+      run_with_timeout 45 adb shell am start -a android.intent.action.VIEW \
         -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.microsoft.emmx || true
     fi
     if [[ "$i" -eq 1 ]]; then
-      wait_with_server_poll 25
+      wait_with_server_poll 45
       if kill -0 "$SERVER_PID" 2>/dev/null; then
         try_dismiss_onboarding "$target"
-        wait_with_server_poll 15
+        wait_with_server_poll 20
       fi
     else
-      wait_with_server_poll 8
+      wait_with_server_poll 15
     fi
   done
 

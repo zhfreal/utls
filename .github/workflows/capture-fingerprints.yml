@@ -143,7 +143,7 @@ jobs:
 
   android-mobile:
     name: Android (${{ matrix.target }})
-    timeout-minutes: 25
+    timeout-minutes: 40
     if: >-
       github.event_name != 'workflow_dispatch' ||
       inputs.targets == 'all' ||
@@ -161,23 +161,32 @@ jobs:
             api-level: 35
             arch: x86_64
             cores: 2
+            boot-timeout: 600
+            extra-options: ''
           - target: chrome-android
             os: ubuntu-latest
             api-level: 35
             arch: x86_64
             cores: 2
+            boot-timeout: 600
+            extra-options: ''
           - target: edge-android
             os: macos-latest
-            api-level: 35
+            api-level: 30
             arch: arm64-v8a
             cores: 4
+            boot-timeout: 1200
+            extra-options: '-accel off'
           - target: opera-android
             os: ubuntu-latest
             api-level: 30
             arch: x86
             cores: 2
+            boot-timeout: 600
+            extra-options: ''
     env:
       CGO_ENABLED: '0'
+      ANDROID_I_WANT_MY_TCG: 'yes'
       TARGET_SELECTED: >-
         ${{ github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || contains(format(',{0},', inputs.targets), format(',{0},', matrix.target)) }}
     steps:
@@ -218,7 +227,8 @@ jobs:
           arch: ${{ matrix.arch }}
           cores: ${{ matrix.cores }}
           profile: pixel_6
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-boot-timeout: ${{ matrix.boot-timeout }}
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim ${{ matrix.extra-options }}
           disable-animations: true
           script: ./scripts/fp-capture/capture-android.sh /tmp/fp-capture _out "${{ matrix.target }}"
 
