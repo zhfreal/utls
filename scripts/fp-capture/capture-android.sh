@@ -92,7 +92,7 @@ wait_with_server_poll() {
 
 try_dismiss_onboarding() {
   local target="$1"
-  for step in 1 2 3 4; do
+  for step in 1 2 3 4 5 6; do
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then
       return 0
     fi
@@ -309,6 +309,9 @@ for item in candidates:
     path = f.get("path") or ""
     ver = f.get("vername") or ""
     filesize = int(f.get("filesize") or 0)
+    if node.get("aab") is not None:
+        sys.stderr.write(f"[aptoide] skip {pkg} ver={ver} (split AAB)\n")
+        continue
     if not path or filesize < 50_000_000:
         sys.stderr.write(f"[aptoide] skip {pkg} ver={ver} size={filesize} (stub or missing path)\n")
         continue
@@ -537,7 +540,7 @@ PY
   chrome_arch="$(detect_pkg_arch "$chrome_pkg")"
   echo "[$target] Installed $chrome_pkg version=$chrome_ver arch=$chrome_arch"
 
-  adb shell 'echo "_ --disable-fre --no-first-run --disable-quic --no-default-browser-check" > /data/local/tmp/chrome-command-line'
+  adb shell 'echo "_ --disable-fre --no-first-run --disable-quic --no-default-browser-check --disable-field-trial-config" > /data/local/tmp/chrome-command-line'
   adb shell am set-debug-app --persistent "$chrome_pkg" || true
 
   local view_component=""

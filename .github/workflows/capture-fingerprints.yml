@@ -163,8 +163,8 @@ jobs:
             api-level: 35
             arch: x86_64
           - target: edge-android
-            api-level: 35
-            arch: x86_64
+            api-level: 30
+            arch: x86
           - target: opera-android
             api-level: 30
             arch: x86
