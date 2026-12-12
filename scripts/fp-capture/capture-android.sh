@@ -95,7 +95,7 @@ dump_android_debug() {
   adb shell cat /data/local/tmp/ui.xml 2>/dev/null | head -c 3000 >&2 || true
   echo "" >&2
   echo "[$target] Filtered crash/activity logcat:" >&2
-  adb logcat -d -v time AndroidRuntime:E libc:F DEBUG:F ActivityTaskManager:I *:S 2>/dev/null | tail -n 50 >&2 || true
+  adb logcat -d -v time AndroidRuntime:E libc:F DEBUG:F ActivityTaskManager:I chromium:E cr_*:E *:S 2>/dev/null | tail -n 60 >&2 || true
   echo "[$target] Recent logcat:" >&2
   adb logcat -d 2>/dev/null | tail -n 30 >&2 || true
 }
@@ -265,11 +265,14 @@ PY
 resolve_aptoide_apk() {
   local pkg="$1"
   local emu_abis="$2"
-  python3 - "$pkg" "$emu_abis" <<'PY'
+  local sdk="${3:-35}"
+  python3 - "$pkg" "$emu_abis" "$sdk" <<'PY'
 import json, struct, sys, urllib.request
 
 pkg = sys.argv[1]
 emu_abis = [a.strip() for a in sys.argv[2].split(",") if a.strip()]
+sdk = int(sys.argv[3]) if sys.argv[3].isdigit() else 35
+allow_aab = sdk <= 33
 headers = {"User-Agent": "Mozilla/5.0"}
 
 def fetch_json(url):
@@ -318,6 +321,7 @@ if not candidates:
     if node:
         candidates = [node]
 
+matched = []
 for item in candidates:
     app_id = item.get("id")
     if app_id:
@@ -329,8 +333,9 @@ for item in candidates:
     path = f.get("path") or ""
     ver = f.get("vername") or ""
     filesize = int(f.get("filesize") or 0)
-    if node.get("aab") is not None:
-        sys.stderr.write(f"[aptoide] skip {pkg} ver={ver} (split AAB)\n")
+    is_aab = node.get("aab") is not None
+    if is_aab and not allow_aab:
+        sys.stderr.write(f"[aptoide] skip {pkg} ver={ver} (split AAB on sdk={sdk})\n")
         continue
     if not path or filesize < 50_000_000:
         sys.stderr.write(f"[aptoide] skip {pkg} ver={ver} size={filesize} (stub or missing path)\n")
@@ -344,12 +349,21 @@ for item in candidates:
     sys.stderr.write(f"[aptoide] candidate {pkg} ver={ver} size={filesize} abis={abis} splits={len(splits)}\n")
     if abis is None:
         continue
+    if is_aab and len(abis) == 0:
+        sys.stderr.write(f"[aptoide] skip {pkg} ver={ver} (AAB base lacks native libs)\n")
+        continue
     if len(abis) == 0 or any(a in emu_abis for a in abis):
-        print(f"{ver}|{path}|{','.join(splits)}")
-        sys.exit(0)
+        prefer_arm64 = 0 if "arm64-v8a" in abis else 1
+        matched.append((prefer_arm64, f"{ver}|{path}|{','.join(splits)}"))
 
-sys.stderr.write(f"[aptoide] no compatible standalone APK found for {pkg} on {emu_abis}\n")
-sys.exit(1)
+if not matched:
+    sys.stderr.write(f"[aptoide] no compatible APK found for {pkg} on {emu_abis} (sdk={sdk})\n")
+    sys.exit(1)
+
+# Emit arm64-v8a / newest first so callers can fall back if an AAB install fails.
+matched.sort(key=lambda x: x[0])
+for _, line in matched[:3]:
+    print(line)
 PY
 }
 
@@ -417,7 +431,8 @@ echo "[android] Verified ${SNI_HOST} -> ${RESOLVED_IP}"
 
 adb wait-for-device
 EMULATOR_ABIS="$(adb shell getprop ro.product.cpu.abilist | tr -d '\r[:space:]')"
-echo "[android] Emulator ABI list: ${EMULATOR_ABIS}"
+EMULATOR_SDK="$(adb shell getprop ro.build.version.sdk | tr -d '\r[:space:]')"
+echo "[android] Emulator ABI list: ${EMULATOR_ABIS} (SDK=${EMULATOR_SDK})"
 
 capture_firefox_android() {
   local target="firefox-android"
@@ -655,8 +670,16 @@ capture_edge_android() {
 
   if [[ "$installed" -ne 1 ]]; then
     local resolved
-    resolved="$(resolve_aptoide_apk com.microsoft.emmx "$EMULATOR_ABIS")" || return 1
-    install_aptoide_apks "$target" "com.microsoft.emmx" "$resolved" || return 1
+    resolved="$(resolve_aptoide_apk com.microsoft.emmx "$EMULATOR_ABIS" "$EMULATOR_SDK")" || return 1
+    while IFS= read -r line; do
+      [[ -z "$line" ]] && continue
+      if install_aptoide_apks "$target" "com.microsoft.emmx" "$line"; then
+        installed=1
+        break
+      fi
+      echo "[$target] Aptoide candidate install failed, trying next candidate..." >&2
+    done <<< "$resolved"
+    [[ "$installed" -eq 1 ]] || return 1
   fi
 
   local edge_ver
