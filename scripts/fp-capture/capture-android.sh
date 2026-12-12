@@ -367,7 +367,7 @@ install_aptoide_apks() {
   mkdir -p "$apk_dir"
 
   echo "[$target] Downloading base APK ($pkg $resolved_ver): $base_url"
-  curl -fsSL --connect-timeout 20 --max-time 300 --retry 2 -A "Mozilla/5.0" -o "$apk_dir/base.apk" "$base_url" || return 1
+  curl -fsSL --connect-timeout 20 --max-time 180 --speed-time 30 --speed-limit 200000 --retry 4 -A "Mozilla/5.0" -o "$apk_dir/base.apk" "$base_url" || return 1
 
   local apks=("$apk_dir/base.apk")
   if [[ -n "$splits_csv" ]]; then

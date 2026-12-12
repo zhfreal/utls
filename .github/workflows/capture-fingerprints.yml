@@ -254,6 +254,9 @@ jobs:
             --name redroid-edge \
             -p 15555:5555 \
             erstt/redroid:12.0.0_houdini_WSA \
+            ro.enable.native.bridge.exec=1 \
+            ro.enable.native.bridge.exec64=1 \
+            ro.dalvik.vm.native.bridge=libhoudini.so \
             androidboot.redroid_width=1080 \
             androidboot.redroid_height=1920 \
             androidboot.redroid_dpi=420 \
@@ -271,6 +274,7 @@ jobs:
           done
           adb devices
           [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r[:space:]')" = "1" ]
+          echo "Native bridge: $(adb shell getprop ro.dalvik.vm.native.bridge | tr -d '\r') exec=$(adb shell getprop ro.enable.native.bridge.exec | tr -d '\r') exec64=$(adb shell getprop ro.enable.native.bridge.exec64 | tr -d '\r')"
           adb shell settings put global window_animation_scale 0 || true
           adb shell settings put global transition_animation_scale 0 || true
           adb shell settings put global animator_duration_scale 0 || true
