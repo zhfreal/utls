@@ -158,12 +158,16 @@ jobs:
         include:
           - target: firefox-android
             api-level: 35
+            arch: x86_64
           - target: chrome-android
             api-level: 35
+            arch: x86_64
           - target: edge-android
             api-level: 35
+            arch: x86_64
           - target: opera-android
-            api-level: 35
+            api-level: 30
+            arch: x86
     env:
       CGO_ENABLED: '0'
       TARGET_SELECTED: >-
@@ -196,7 +200,7 @@ jobs:
         with:
           api-level: ${{ matrix.api-level }}
           target: google_apis
-          arch: x86_64
+          arch: ${{ matrix.arch }}
           profile: pixel_6
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true

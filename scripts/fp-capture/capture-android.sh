@@ -71,7 +71,7 @@ dump_android_debug() {
   echo "[$target] Focused window:" >&2
   adb shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' | head -n 10 >&2 || true
   echo "[$target] UI hierarchy snippet:" >&2
-  adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 || true
+  timeout 15s adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 || true
   adb shell cat /data/local/tmp/ui.xml 2>/dev/null | head -c 3000 >&2 || true
   echo "" >&2
   echo "[$target] Filtered crash/activity logcat:" >&2
@@ -90,6 +90,87 @@ wait_with_server_poll() {
   done
 }
 
+try_dismiss_onboarding() {
+  local target="$1"
+  for step in 1 2 3 4; do
+    if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+      return 0
+    fi
+    timeout 15s adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 || true
+    local ui_xml
+    ui_xml="$(adb shell cat /data/local/tmp/ui.xml 2>/dev/null || true)"
+    if [[ -z "$ui_xml" ]]; then
+      sleep 2
+      continue
+    fi
+    local coords
+    coords="$(python3 - "$ui_xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+
+raw = sys.argv[1]
+try:
+    root = ET.fromstring(raw)
+except Exception:
+    sys.exit(0)
+
+pat = re.compile(
+    r"\b(continue|accept|agree|get started|start|skip|allow|next|ok|not now|no thanks|dismiss|close|use without|without an account|confirm|done|got it)\b",
+    re.I,
+)
+
+def parse_bounds(b):
+    m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", b or "")
+    if not m:
+        return None
+    x1, y1, x2, y2 = map(int, m.groups())
+    if x2 <= x1 or y2 <= y1:
+        return None
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+# Build parent map so we can find clickable ancestors of matching text nodes
+parent = {c: p for p in root.iter() for c in p}
+
+matches = []
+for node in root.iter("node"):
+    text = (node.attrib.get("text") or "").strip()
+    desc = (node.attrib.get("content-desc") or "").strip()
+    rid = (node.attrib.get("resource-id") or "").strip()
+    label = f"{text} {desc} {rid}".strip()
+    if not pat.search(label):
+        continue
+    cur = node
+    clickable_bounds = None
+    while cur is not None:
+        if cur.attrib.get("clickable") == "true" and cur.attrib.get("enabled", "true") == "true":
+            clickable_bounds = parse_bounds(cur.attrib.get("bounds"))
+            if clickable_bounds:
+                break
+        cur = parent.get(cur)
+    if not clickable_bounds:
+        clickable_bounds = parse_bounds(node.attrib.get("bounds"))
+    if clickable_bounds:
+        matches.append((clickable_bounds[0], clickable_bounds[1], text or desc or rid))
+
+if matches:
+    cx, cy, lbl = matches[0]
+    print(f"{cx} {cy} {lbl}")
+PY
+)"
+    if [[ -n "$coords" ]]; then
+      local cx cy lbl
+      cx="${coords%% *}"
+      local rest="${coords#* }"
+      cy="${rest%% *}"
+      lbl="${rest#* }"
+      echo "[$target] Onboarding tap step ${step} at (${cx}, ${cy}) matching '${lbl}'"
+      adb shell input tap "$cx" "$cy" || true
+      wait_with_server_poll 3
+    else
+      break
+    fi
+  done
+}
+
 resolve_view_activity() {
   local pkg="$1"
   local resolved
@@ -99,6 +180,66 @@ resolve_view_activity() {
     return 0
   fi
   return 1
+}
+
+resolve_chromium_desktop_x64_zip() {
+  python3 - <<'PY'
+import json, sys, urllib.parse, urllib.request
+
+headers = {"User-Agent": "Mozilla/5.0"}
+
+def fetch_json(url):
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.loads(r.read())
+
+target_pos = None
+try:
+    vh = fetch_json("https://versionhistory.googleapis.com/v1/chrome/platforms/android/channels/stable/versions/all/releases?filter=endtime=none")
+    releases = vh.get("releases", [])
+    releases.sort(key=lambda r: float(r.get("fraction") or 0), reverse=True)
+    preferred_ver = releases[0].get("version") if releases else None
+    dash = fetch_json("https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=Android&num=10")
+    if preferred_ver:
+        for d in dash:
+            if d.get("version") == preferred_ver and d.get("chromium_main_branch_position"):
+                target_pos = int(d["chromium_main_branch_position"])
+                break
+    if target_pos is None and dash:
+        for d in dash:
+            if d.get("chromium_main_branch_position"):
+                target_pos = int(d["chromium_main_branch_position"])
+                break
+except Exception as e:
+    sys.stderr.write(f"[chrome-android] chromiumdash lookup warning: {e}\n")
+
+chosen_rev = None
+if target_pos is not None:
+    prefix4 = str(target_pos)[:4]
+    list_url = f"https://www.googleapis.com/storage/v1/b/chromium-browser-snapshots/o?delimiter=/&prefix=AndroidDesktop_x64/{prefix4}"
+    try:
+        listing = fetch_json(list_url)
+        revs = []
+        for p in listing.get("prefixes", []):
+            parts = [x for x in p.split("/") if x]
+            if parts and parts[-1].isdigit():
+                revs.append(int(parts[-1]))
+        if revs:
+            revs.sort(key=lambda r: abs(r - target_pos))
+            chosen_rev = str(revs[0])
+    except Exception as e:
+        sys.stderr.write(f"[chrome-android] snapshot prefix lookup warning: {e}\n")
+
+if not chosen_rev:
+    req = urllib.request.Request(
+        "https://www.googleapis.com/download/storage/v1/b/chromium-browser-snapshots/o/AndroidDesktop_x64%2FLAST_CHANGE?alt=media",
+        headers=headers,
+    )
+    chosen_rev = urllib.request.urlopen(req, timeout=20).read().decode().strip()
+
+zip_url = f"https://www.googleapis.com/download/storage/v1/b/chromium-browser-snapshots/o/AndroidDesktop_x64%2F{chosen_rev}%2Fchrome-android-desktop.zip?alt=media"
+print(f"{chosen_rev}|{zip_url}")
+PY
 }
 
 resolve_aptoide_apk() {
@@ -203,7 +344,7 @@ install_aptoide_apks() {
   mkdir -p "$apk_dir"
 
   echo "[$target] Downloading base APK ($pkg $resolved_ver): $base_url"
-  curl -fsSL -A "Mozilla/5.0" -o "$apk_dir/base.apk" "$base_url" || return 1
+  curl -fsSL --connect-timeout 20 --max-time 180 --retry 2 -A "Mozilla/5.0" -o "$apk_dir/base.apk" "$base_url" || return 1
 
   local apks=("$apk_dir/base.apk")
   if [[ -n "$splits_csv" ]]; then
@@ -214,7 +355,7 @@ install_aptoide_apks() {
       if [[ -n "$su" ]]; then
         idx=$((idx + 1))
         echo "[$target] Downloading split APK #${idx}: $su"
-        curl -fsSL -A "Mozilla/5.0" -o "$apk_dir/split-${idx}.apk" "$su" || return 1
+        curl -fsSL --connect-timeout 20 --max-time 60 --retry 2 -A "Mozilla/5.0" -o "$apk_dir/split-${idx}.apk" "$su" || return 1
         apks+=("$apk_dir/split-${idx}.apk")
       fi
     done
@@ -222,15 +363,15 @@ install_aptoide_apks() {
 
   if [[ ${#apks[@]} -gt 1 ]]; then
     echo "[$target] Installing ${#apks[@]} APKs via adb install-multiple..."
-    if ! adb install-multiple -r -g "${apks[@]}" 2>&1; then
+    if ! timeout 180s adb install-multiple -r -g "${apks[@]}" 2>&1; then
       echo "[$target] install-multiple failed, retrying with -d..." >&2
-      adb install-multiple -r -d -g "${apks[@]}" || return 1
+      timeout 180s adb install-multiple -r -d -g "${apks[@]}" || return 1
     fi
   else
     echo "[$target] Installing standalone APK via adb install..."
-    if ! adb install -r -g "${apks[0]}" 2>&1; then
+    if ! timeout 180s adb install -r -g "${apks[0]}" 2>&1; then
       echo "[$target] adb install failed, retrying with -d..." >&2
-      adb install -r -d -g "${apks[0]}" || return 1
+      timeout 180s adb install -r -d -g "${apks[0]}" || return 1
     fi
   fi
 }
@@ -292,8 +433,8 @@ PY
 )" || return 1
   echo "[$target] Downloading Fenix APK: $apk_url"
   local apk_path="$WORK_DIR/fenix-x86_64.apk"
-  curl -fsSL -o "$apk_path" "$apk_url" || return 1
-  adb install -r -g "$apk_path" || return 1
+  curl -fsSL --connect-timeout 20 --max-time 180 --retry 2 -o "$apk_path" "$apk_url" || return 1
+  timeout 180s adb install -r -g "$apk_path" || return 1
 
   local fx_ver
   fx_ver="$(adb shell dumpsys package org.mozilla.firefox | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r[:space:]')"
@@ -359,29 +500,49 @@ capture_chrome_android() {
   mkdir -p "$target_out"
 
   local resolved
-  resolved="$(resolve_aptoide_apk com.android.chrome "$EMULATOR_ABIS")" || return 1
-  install_aptoide_apks "$target" "com.android.chrome" "$resolved" || return 1
+  resolved="$(resolve_chromium_desktop_x64_zip)" || return 1
+  local rev="${resolved%%|*}"
+  local zip_url="${resolved#*|}"
+  echo "[$target] Downloading Chromium AndroidDesktop_x64 snapshot rev=${rev}: $zip_url"
 
-  if ! adb shell pm path com.android.chrome >/dev/null 2>&1; then
-    echo "[$target] com.android.chrome is not installed on emulator image" >&2
+  local snap_zip="$WORK_DIR/chrome-android-desktop.zip"
+  curl -fsSL --connect-timeout 20 --max-time 240 --retry 2 -o "$snap_zip" "$zip_url" || return 1
+
+  local chrome_apk="$WORK_DIR/ChromePublic.apk"
+  python3 - "$snap_zip" "$chrome_apk" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    target = next((n for n in z.namelist() if n.endswith("/ChromePublic.apk") or n == "ChromePublic.apk"), None)
+    if not target:
+        raise RuntimeError(f"ChromePublic.apk not found in {z.namelist()[:20]}")
+    with z.open(target) as src, open(sys.argv[2], "wb") as dst:
+        while True:
+            chunk = src.read(1048576)
+            if not chunk:
+                break
+            dst.write(chunk)
+PY
+
+  timeout 180s adb install -r -g "$chrome_apk" || return 1
+
+  local chrome_pkg="org.chromium.chrome"
+  if ! adb shell pm path "$chrome_pkg" >/dev/null 2>&1; then
+    echo "[$target] $chrome_pkg is not installed" >&2
     return 1
   fi
 
   local chrome_ver
-  chrome_ver="$(adb shell dumpsys package com.android.chrome | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r[:space:]')"
+  chrome_ver="$(adb shell dumpsys package "$chrome_pkg" | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r[:space:]')"
   local chrome_arch
-  chrome_arch="$(detect_pkg_arch com.android.chrome)"
-  echo "[$target] Installed com.android.chrome version=$chrome_ver arch=$chrome_arch"
-
-  local chrome_major="${chrome_ver%%.*}"
-  if [[ "$chrome_major" == "124" || -z "$chrome_major" ]]; then
-    echo "[$target] Chrome upgrade failed; version is still $chrome_ver" >&2
-    dump_android_debug "$target" "com.android.chrome"
-    return 1
-  fi
+  chrome_arch="$(detect_pkg_arch "$chrome_pkg")"
+  echo "[$target] Installed $chrome_pkg version=$chrome_ver arch=$chrome_arch"
 
   adb shell 'echo "_ --disable-fre --no-first-run --disable-quic --no-default-browser-check" > /data/local/tmp/chrome-command-line'
-  adb shell am set-debug-app --persistent com.android.chrome || true
+  adb shell am set-debug-app --persistent "$chrome_pkg" || true
+
+  local view_component=""
+  view_component="$(resolve_view_activity "$chrome_pkg" || true)"
+  echo "[$target] Resolved VIEW activity: ${view_component:-<package intent>}"
 
   local ready_file="$WORK_DIR/chrome.addr"
   "$FP_CAPTURE" capture \
@@ -413,27 +574,39 @@ capture_chrome_android() {
       break
     fi
     echo "[$target] Opening sample-${i} in Chrome"
-    adb shell am start -W -a android.intent.action.VIEW \
-      -n com.android.chrome/com.google.android.apps.chrome.Main \
-      -d "https://${SNI_HOST}:${port}/sample-${i}" || \
-      adb shell am start -W -a android.intent.action.VIEW \
-        -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.android.chrome || true
-    local wait_secs=8
-    if [[ "$i" -eq 1 ]]; then
-      wait_secs=25
+    if [[ -n "$view_component" ]]; then
+      timeout 20s adb shell am start -a android.intent.action.VIEW \
+        -n "$view_component" \
+        -d "https://${SNI_HOST}:${port}/sample-${i}" || \
+        timeout 20s adb shell am start -a android.intent.action.VIEW \
+          -d "https://${SNI_HOST}:${port}/sample-${i}" -p "$chrome_pkg" || true
+    else
+      timeout 20s adb shell am start -a android.intent.action.VIEW \
+        -n "${chrome_pkg}/com.google.android.apps.chrome.Main" \
+        -d "https://${SNI_HOST}:${port}/sample-${i}" || \
+        timeout 20s adb shell am start -a android.intent.action.VIEW \
+          -d "https://${SNI_HOST}:${port}/sample-${i}" -p "$chrome_pkg" || true
     fi
-    wait_with_server_poll "$wait_secs"
+    if [[ "$i" -eq 1 ]]; then
+      wait_with_server_poll 15
+      if kill -0 "$SERVER_PID" 2>/dev/null; then
+        try_dismiss_onboarding "$target"
+        wait_with_server_poll 10
+      fi
+    else
+      wait_with_server_poll 8
+    fi
   done
 
   local rc=0
   wait "$SERVER_PID" || rc=$?
   SERVER_PID=""
   if [[ $rc -ne 0 ]]; then
-    dump_android_debug "$target" "com.android.chrome"
-    adb shell am force-stop com.android.chrome || true
+    dump_android_debug "$target" "$chrome_pkg"
+    adb shell am force-stop "$chrome_pkg" || true
     return $rc
   fi
-  adb shell am force-stop com.android.chrome || true
+  adb shell am force-stop "$chrome_pkg" || true
   echo "[$target] Capture succeeded -> $target_out/canonical.json"
 }
 
@@ -491,20 +664,24 @@ capture_edge_android() {
     fi
     echo "[$target] Opening sample-${i} in Edge"
     if [[ -n "$view_component" ]]; then
-      adb shell am start -W -a android.intent.action.VIEW \
+      timeout 20s adb shell am start -a android.intent.action.VIEW \
         -n "$view_component" \
         -d "https://${SNI_HOST}:${port}/sample-${i}" || \
-        adb shell am start -W -a android.intent.action.VIEW \
+        timeout 20s adb shell am start -a android.intent.action.VIEW \
           -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.microsoft.emmx || true
     else
-      adb shell am start -W -a android.intent.action.VIEW \
+      timeout 20s adb shell am start -a android.intent.action.VIEW \
         -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.microsoft.emmx || true
     fi
-    local wait_secs=8
     if [[ "$i" -eq 1 ]]; then
-      wait_secs=25
+      wait_with_server_poll 15
+      if kill -0 "$SERVER_PID" 2>/dev/null; then
+        try_dismiss_onboarding "$target"
+        wait_with_server_poll 10
+      fi
+    else
+      wait_with_server_poll 8
     fi
-    wait_with_server_poll "$wait_secs"
   done
 
   local rc=0
@@ -539,16 +716,16 @@ if not dirs:
 def num_key(s):
     return [int(x) for x in re.findall(r"\d+", s)]
 
-# Match emulator ABI list in priority order (arm64-v8a -> arm8, x86 -> x86, armeabi-v7a -> arm7)
+# Prefer native x86 on x86 emulators, then arm64-v8a, then armeabi-v7a
 abi_suffixes = []
-if "arm64-v8a" in emu_abis:
-    abi_suffixes.append("_Generic_Opera_arm8_LZMA.apk")
 if "x86" in emu_abis:
     abi_suffixes.append("_Generic_Opera_x86_LZMA.apk")
+if "arm64-v8a" in emu_abis:
+    abi_suffixes.append("_Generic_Opera_arm8_LZMA.apk")
 if "armeabi-v7a" in emu_abis or "armeabi" in emu_abis:
     abi_suffixes.append("_Generic_Opera_arm7_LZMA.apk")
 if not abi_suffixes:
-    abi_suffixes = ["_Generic_Opera_arm8_LZMA.apk", "_Generic_Opera_x86_LZMA.apk"]
+    abi_suffixes = ["_Generic_Opera_x86_LZMA.apk", "_Generic_Opera_arm8_LZMA.apk"]
 
 dirs = sorted(set(dirs), key=num_key, reverse=True)
 for d in dirs[:5]:
@@ -570,8 +747,8 @@ PY
 
   echo "[$target] Downloading Opera Android APK: $apk_url"
   local opera_apk="$WORK_DIR/opera.apk"
-  curl -fsSL -o "$opera_apk" "$apk_url" || return 1
-  adb install -r -g "$opera_apk" || return 1
+  curl -fsSL --connect-timeout 20 --max-time 180 --retry 2 -o "$opera_apk" "$apk_url" || return 1
+  timeout 180s adb install -r -g "$opera_apk" || return 1
 
   local opera_ver
   opera_ver="$(adb shell dumpsys package com.opera.browser | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r[:space:]')"
@@ -616,23 +793,27 @@ PY
     fi
     echo "[$target] Opening sample-${i} in Opera"
     if [[ -n "$view_component" ]]; then
-      adb shell am start -W -a android.intent.action.VIEW \
+      timeout 20s adb shell am start -a android.intent.action.VIEW \
         -n "$view_component" \
         -d "https://${SNI_HOST}:${port}/sample-${i}" || \
-        adb shell am start -W -a android.intent.action.VIEW \
+        timeout 20s adb shell am start -a android.intent.action.VIEW \
           -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.opera.browser || true
     else
-      adb shell am start -W -a android.intent.action.VIEW \
+      timeout 20s adb shell am start -a android.intent.action.VIEW \
         -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.opera.browser || \
-        adb shell am start -W -a android.intent.action.VIEW \
+        timeout 20s adb shell am start -a android.intent.action.VIEW \
           -n com.opera.browser/com.opera.Opera \
           -d "https://${SNI_HOST}:${port}/sample-${i}" || true
     fi
-    local wait_secs=8
     if [[ "$i" -eq 1 ]]; then
-      wait_secs=25
+      wait_with_server_poll 15
+      if kill -0 "$SERVER_PID" 2>/dev/null; then
+        try_dismiss_onboarding "$target"
+        wait_with_server_poll 10
+      fi
+    else
+      wait_with_server_poll 8
     fi
-    wait_with_server_poll "$wait_secs"
   done
 
   local rc=0
