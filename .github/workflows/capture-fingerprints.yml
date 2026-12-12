@@ -143,13 +143,12 @@ jobs:
 
   android-mobile:
     name: Android (${{ matrix.target }})
-    timeout-minutes: 40
+    timeout-minutes: 25
     if: >-
       github.event_name != 'workflow_dispatch' ||
       inputs.targets == 'all' ||
       contains(format(',{0},', inputs.targets), ',firefox-android,') ||
       contains(format(',{0},', inputs.targets), ',chrome-android,') ||
-      contains(format(',{0},', inputs.targets), ',edge-android,') ||
       contains(format(',{0},', inputs.targets), ',opera-android,')
     runs-on: ${{ matrix.os }}
     strategy:
@@ -161,32 +160,18 @@ jobs:
             api-level: 35
             arch: x86_64
             cores: 2
-            boot-timeout: 600
-            extra-options: ''
           - target: chrome-android
             os: ubuntu-latest
             api-level: 35
             arch: x86_64
             cores: 2
-            boot-timeout: 600
-            extra-options: ''
-          - target: edge-android
-            os: macos-latest
-            api-level: 30
-            arch: arm64-v8a
-            cores: 4
-            boot-timeout: 1200
-            extra-options: '-accel off'
           - target: opera-android
             os: ubuntu-latest
             api-level: 30
             arch: x86
             cores: 2
-            boot-timeout: 600
-            extra-options: ''
     env:
       CGO_ENABLED: '0'
-      ANDROID_I_WANT_MY_TCG: 'yes'
       TARGET_SELECTED: >-
         ${{ github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || contains(format(',{0},', inputs.targets), format(',{0},', matrix.target)) }}
     steps:
@@ -211,13 +196,6 @@ jobs:
             echo "Warning: /dev/kvm not present; emulator may be slow or fail" >&2
           fi
 
-      - name: Check macOS virtualization support
-        if: env.TARGET_SELECTED == 'true' && matrix.os == 'macos-latest'
-        run: |
-          uname -a
-          sysctl -n kern.hv_support || true
-          echo "ANDROID_HOME=${ANDROID_HOME:-}"
-
       - name: Run Android Emulator capture (${{ matrix.target }})
         if: env.TARGET_SELECTED == 'true'
         uses: reactivecircus/android-emulator-runner@v2
@@ -227,8 +205,7 @@ jobs:
           arch: ${{ matrix.arch }}
           cores: ${{ matrix.cores }}
           profile: pixel_6
-          emulator-boot-timeout: ${{ matrix.boot-timeout }}
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim ${{ matrix.extra-options }}
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
           script: ./scripts/fp-capture/capture-android.sh /tmp/fp-capture _out "${{ matrix.target }}"
 
@@ -238,6 +215,86 @@ jobs:
         with:
           name: fp-${{ matrix.target }}
           path: _out/${{ matrix.target }}
+          retention-days: 14
+
+  android-edge:
+    name: Android (edge-android)
+    timeout-minutes: 20
+    if: >-
+      github.event_name != 'workflow_dispatch' ||
+      inputs.targets == 'all' ||
+      contains(format(',{0},', inputs.targets), ',edge-android,')
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Build fp-capture
+        run: go build -o /tmp/fp-capture ./cmd/fp-capture
+
+      - name: Set up binder kernel module and adb
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq android-tools-adb "linux-modules-extra-$(uname -r)" || true
+          sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"
+          sudo modprobe ashmem_linux || true
+          ls -la /dev/binder /dev/hwbinder /dev/vndbinder
+
+      - name: Start Redroid (Android 12 + WSA Houdini)
+        run: |
+          docker run -d --rm --privileged \
+            --name redroid-edge \
+            -p 5555:5555 \
+            erstt/redroid:12.0.0_houdini_WSA \
+            androidboot.redroid_width=1080 \
+            androidboot.redroid_height=1920 \
+            androidboot.redroid_dpi=420 \
+            androidboot.redroid_gpu_mode=guest \
+            androidboot.use_memfd=1 \
+            androidboot.redroid_net_ndns=1 \
+            androidboot.redroid_net_dns1=8.8.8.8
+          for i in $(seq 1 60); do
+            adb connect localhost:5555 >/dev/null 2>&1 || true
+            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r[:space:]')" = "1" ]; then
+              echo "Redroid booted after $((i * 2))s"
+              break
+            fi
+            sleep 2
+          done
+          adb devices
+          [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r[:space:]')" = "1" ]
+          adb shell settings put global window_animation_scale 0 || true
+          adb shell settings put global transition_animation_scale 0 || true
+          adb shell settings put global animator_duration_scale 0 || true
+
+      - name: Capture edge-android
+        run: |
+          DOCKER_GW="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' redroid-edge)"
+          echo "Redroid host gateway: ${DOCKER_GW}"
+          FP_ANDROID_SNI_HOST="fp-capture.${DOCKER_GW}.sslip.io" \
+          FP_ANDROID_SNI_IP="${DOCKER_GW}" \
+            ./scripts/fp-capture/capture-android.sh /tmp/fp-capture _out "edge-android"
+
+      - name: Dump Redroid logs on failure
+        if: failure()
+        run: |
+          docker logs redroid-edge | tail -n 80 || true
+
+      - name: Stop Redroid
+        if: always()
+        run: docker rm -f redroid-edge || true
+
+      - name: Upload edge-android artifact
+        if: always() && hashFiles('_out/edge-android/canonical.json') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: fp-edge-android
+          path: _out/edge-android
           retention-days: 14
 
   chromium-roots:
@@ -287,7 +344,7 @@ jobs:
   aggregate:
     name: Aggregate & Update Fingerprints
     timeout-minutes: 10
-    needs: [linux-desktop, macos-safari, android-mobile, chromium-roots]
+    needs: [linux-desktop, macos-safari, android-mobile, android-edge, chromium-roots]
     if: always()
     runs-on: ubuntu-latest
     permissions:
