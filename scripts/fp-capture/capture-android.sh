@@ -71,8 +71,11 @@ dump_android_debug() {
   echo "[$target] Focused window:" >&2
   adb shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' | head -n 10 >&2 || true
   echo "[$target] UI hierarchy snippet:" >&2
-  adb shell uiautomator dump /dev/tty 2>/dev/null | head -c 2000 >&2 || true
+  adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /data/local/tmp/ui.xml 2>/dev/null | head -c 3000 >&2 || true
   echo "" >&2
+  echo "[$target] Filtered crash/activity logcat:" >&2
+  adb logcat -d -v time AndroidRuntime:E libc:F DEBUG:F ActivityTaskManager:I *:S 2>/dev/null | tail -n 50 >&2 || true
   echo "[$target] Recent logcat:" >&2
   adb logcat -d 2>/dev/null | tail -n 30 >&2 || true
 }
@@ -149,7 +152,7 @@ versions_url = f"https://ws75.aptoide.com/api/7/listAppVersions/package_name={pk
 versions_data = fetch_json(versions_url)
 candidates = versions_data.get("list", [])
 if not candidates:
-    meta_data = fetch_json(f"https://ws75.aptoide.com/api/7/app/get/package_name={pkg}")
+    meta_data = fetch_json(f"https://ws75.aptoide.com/api/7/app/get/package_name={pkg}/aab=1")
     node = meta_data.get("nodes", {}).get("meta", {}).get("data", {})
     if node:
         candidates = [node]
@@ -157,7 +160,7 @@ if not candidates:
 for item in candidates:
     app_id = item.get("id")
     if app_id:
-        meta_data = fetch_json(f"https://ws75.aptoide.com/api/7/app/get/app_id={app_id}")
+        meta_data = fetch_json(f"https://ws75.aptoide.com/api/7/app/get/app_id={app_id}/aab=1")
         node = meta_data.get("nodes", {}).get("meta", {}).get("data", {})
     else:
         node = item
@@ -173,16 +176,63 @@ for item in candidates:
     except Exception as e:
         sys.stderr.write(f"[aptoide] peek error for {pkg} ver={ver}: {e}\n")
         continue
-    sys.stderr.write(f"[aptoide] candidate {pkg} ver={ver} size={filesize} abis={abis}\n")
+    splits = [s.get("path") for s in (node.get("aab") or {}).get("splits", []) if s.get("path")]
+    sys.stderr.write(f"[aptoide] candidate {pkg} ver={ver} size={filesize} abis={abis} splits={len(splits)}\n")
     if abis is None:
         continue
     if len(abis) == 0 or any(a in emu_abis for a in abis):
-        print(f"{ver}|{path}")
+        print(f"{ver}|{path}|{','.join(splits)}")
         sys.exit(0)
 
 sys.stderr.write(f"[aptoide] no compatible standalone APK found for {pkg} on {emu_abis}\n")
 sys.exit(1)
 PY
+}
+
+install_aptoide_apks() {
+  local target="$1"
+  local pkg="$2"
+  local resolved="$3"
+
+  local resolved_ver="${resolved%%|*}"
+  local rest="${resolved#*|}"
+  local base_url="${rest%%|*}"
+  local splits_csv="${rest#*|}"
+
+  local apk_dir="$WORK_DIR/${target}-apks"
+  mkdir -p "$apk_dir"
+
+  echo "[$target] Downloading base APK ($pkg $resolved_ver): $base_url"
+  curl -fsSL -A "Mozilla/5.0" -o "$apk_dir/base.apk" "$base_url" || return 1
+
+  local apks=("$apk_dir/base.apk")
+  if [[ -n "$splits_csv" ]]; then
+    local idx=0
+    local IFS=','
+    read -ra split_urls <<< "$splits_csv"
+    for su in "${split_urls[@]}"; do
+      if [[ -n "$su" ]]; then
+        idx=$((idx + 1))
+        echo "[$target] Downloading split APK #${idx}: $su"
+        curl -fsSL -A "Mozilla/5.0" -o "$apk_dir/split-${idx}.apk" "$su" || return 1
+        apks+=("$apk_dir/split-${idx}.apk")
+      fi
+    done
+  fi
+
+  if [[ ${#apks[@]} -gt 1 ]]; then
+    echo "[$target] Installing ${#apks[@]} APKs via adb install-multiple..."
+    if ! adb install-multiple -r -g "${apks[@]}" 2>&1; then
+      echo "[$target] install-multiple failed, retrying with -d..." >&2
+      adb install-multiple -r -d -g "${apks[@]}" || return 1
+    fi
+  else
+    echo "[$target] Installing standalone APK via adb install..."
+    if ! adb install -r -g "${apks[0]}" 2>&1; then
+      echo "[$target] adb install failed, retrying with -d..." >&2
+      adb install -r -d -g "${apks[0]}" || return 1
+    fi
+  fi
 }
 
 # Verify sslip.io resolves to 10.0.2.2 from the host before starting captures.
@@ -310,16 +360,7 @@ capture_chrome_android() {
 
   local resolved
   resolved="$(resolve_aptoide_apk com.android.chrome "$EMULATOR_ABIS")" || return 1
-  local resolved_ver="${resolved%%|*}"
-  local apk_url="${resolved#*|}"
-  echo "[$target] Downloading Google Chrome Android APK ($resolved_ver): $apk_url"
-
-  local chrome_apk="$WORK_DIR/chrome.apk"
-  curl -fsSL -A "Mozilla/5.0" -o "$chrome_apk" "$apk_url" || return 1
-  if ! adb install -r -g "$chrome_apk" 2>&1; then
-    echo "[$target] Direct adb install failed, retrying with -d..." >&2
-    adb install -r -d -g "$chrome_apk" || return 1
-  fi
+  install_aptoide_apks "$target" "com.android.chrome" "$resolved" || return 1
 
   if ! adb shell pm path com.android.chrome >/dev/null 2>&1; then
     echo "[$target] com.android.chrome is not installed on emulator image" >&2
@@ -353,7 +394,7 @@ capture_chrome_android() {
     -ready-file "$ready_file" \
     -expected-sni "$SNI_HOST" \
     -samples "$SAMPLES" \
-    -timeout 180s \
+    -timeout 240s \
     -artifact-dir "$target_out" &
   SERVER_PID=$!
 
@@ -366,20 +407,20 @@ capture_chrome_android() {
     return 1
   }
 
+  adb logcat -c || true
   for i in $(seq 1 8); do
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then
       break
     fi
     echo "[$target] Opening sample-${i} in Chrome"
-    adb shell am force-stop com.android.chrome || true
     adb shell am start -W -a android.intent.action.VIEW \
       -n com.android.chrome/com.google.android.apps.chrome.Main \
-      -d "https://${SNI_HOST}:${port}/sample-${i}" >/dev/null 2>&1 || \
+      -d "https://${SNI_HOST}:${port}/sample-${i}" || \
       adb shell am start -W -a android.intent.action.VIEW \
-        -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.android.chrome >/dev/null 2>&1 || true
-    local wait_secs=5
+        -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.android.chrome || true
+    local wait_secs=8
     if [[ "$i" -eq 1 ]]; then
-      wait_secs=10
+      wait_secs=25
     fi
     wait_with_server_poll "$wait_secs"
   done
@@ -403,16 +444,7 @@ capture_edge_android() {
 
   local resolved
   resolved="$(resolve_aptoide_apk com.microsoft.emmx "$EMULATOR_ABIS")" || return 1
-  local resolved_ver="${resolved%%|*}"
-  local apk_url="${resolved#*|}"
-  echo "[$target] Downloading Microsoft Edge Android APK ($resolved_ver): $apk_url"
-
-  local edge_apk="$WORK_DIR/edge.apk"
-  curl -fsSL -A "Mozilla/5.0" -o "$edge_apk" "$apk_url" || return 1
-  if ! adb install -r -g "$edge_apk" 2>&1; then
-    echo "[$target] Direct adb install failed, trying --abi arm64-v8a..." >&2
-    adb install -r -g --abi arm64-v8a "$edge_apk" || return 1
-  fi
+  install_aptoide_apks "$target" "com.microsoft.emmx" "$resolved" || return 1
 
   local edge_ver
   edge_ver="$(adb shell dumpsys package com.microsoft.emmx | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r[:space:]')"
@@ -439,7 +471,7 @@ capture_edge_android() {
     -ready-file "$ready_file" \
     -expected-sni "$SNI_HOST" \
     -samples "$SAMPLES" \
-    -timeout 180s \
+    -timeout 240s \
     -artifact-dir "$target_out" &
   SERVER_PID=$!
 
@@ -452,25 +484,25 @@ capture_edge_android() {
     return 1
   }
 
+  adb logcat -c || true
   for i in $(seq 1 8); do
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then
       break
     fi
     echo "[$target] Opening sample-${i} in Edge"
-    adb shell am force-stop com.microsoft.emmx || true
     if [[ -n "$view_component" ]]; then
       adb shell am start -W -a android.intent.action.VIEW \
         -n "$view_component" \
-        -d "https://${SNI_HOST}:${port}/sample-${i}" >/dev/null 2>&1 || \
+        -d "https://${SNI_HOST}:${port}/sample-${i}" || \
         adb shell am start -W -a android.intent.action.VIEW \
-          -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.microsoft.emmx >/dev/null 2>&1 || true
+          -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.microsoft.emmx || true
     else
       adb shell am start -W -a android.intent.action.VIEW \
-        -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.microsoft.emmx >/dev/null 2>&1 || true
+        -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.microsoft.emmx || true
     fi
-    local wait_secs=6
+    local wait_secs=8
     if [[ "$i" -eq 1 ]]; then
-      wait_secs=12
+      wait_secs=25
     fi
     wait_with_server_poll "$wait_secs"
   done
@@ -548,7 +580,6 @@ PY
   echo "[$target] Installed com.opera.browser version=$opera_ver arch=$opera_arch"
 
   adb shell 'echo "_ --disable-fre --no-first-run --disable-quic --no-default-browser-check" > /data/local/tmp/chrome-command-line'
-  adb shell am set-debug-app --persistent com.opera.browser || true
 
   local view_component=""
   view_component="$(resolve_view_activity com.opera.browser || true)"
@@ -565,7 +596,7 @@ PY
     -ready-file "$ready_file" \
     -expected-sni "$SNI_HOST" \
     -samples "$SAMPLES" \
-    -timeout 180s \
+    -timeout 240s \
     -artifact-dir "$target_out" &
   SERVER_PID=$!
 
@@ -578,28 +609,28 @@ PY
     return 1
   }
 
+  adb logcat -c || true
   for i in $(seq 1 8); do
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then
       break
     fi
     echo "[$target] Opening sample-${i} in Opera"
-    adb shell am force-stop com.opera.browser || true
     if [[ -n "$view_component" ]]; then
       adb shell am start -W -a android.intent.action.VIEW \
         -n "$view_component" \
-        -d "https://${SNI_HOST}:${port}/sample-${i}" >/dev/null 2>&1 || \
+        -d "https://${SNI_HOST}:${port}/sample-${i}" || \
         adb shell am start -W -a android.intent.action.VIEW \
-          -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.opera.browser >/dev/null 2>&1 || true
+          -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.opera.browser || true
     else
       adb shell am start -W -a android.intent.action.VIEW \
-        -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.opera.browser >/dev/null 2>&1 || \
+        -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.opera.browser || \
         adb shell am start -W -a android.intent.action.VIEW \
           -n com.opera.browser/com.opera.Opera \
-          -d "https://${SNI_HOST}:${port}/sample-${i}" >/dev/null 2>&1 || true
+          -d "https://${SNI_HOST}:${port}/sample-${i}" || true
     fi
-    local wait_secs=6
+    local wait_secs=8
     if [[ "$i" -eq 1 ]]; then
-      wait_secs=12
+      wait_secs=25
     fi
     wait_with_server_poll "$wait_secs"
   done

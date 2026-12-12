@@ -159,7 +159,7 @@ jobs:
           - target: firefox-android
             api-level: 35
           - target: chrome-android
-            api-level: 33
+            api-level: 35
           - target: edge-android
             api-level: 35
           - target: opera-android
