@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       targets:
-        description: 'Comma-separated targets or "all" (chrome-linux,firefox-linux,opera-linux,edge-linux,safari-macos,ios-safari-simulator,firefox-android,chrome-android)'
+        description: 'Comma-separated targets or "all" (chrome-linux,firefox-linux,opera-linux,edge-linux,safari-macos,ios-safari-simulator,firefox-android,chrome-android,edge-android,opera-android)'
         required: false
         default: 'all'
         type: string
@@ -142,29 +142,43 @@ jobs:
           retention-days: 14
 
   android-mobile:
-    name: Android Emulator (Firefox & Chrome)
+    name: Android (${{ matrix.target }})
     timeout-minutes: 25
     if: >-
       github.event_name != 'workflow_dispatch' ||
       inputs.targets == 'all' ||
       contains(format(',{0},', inputs.targets), ',firefox-android,') ||
-      contains(format(',{0},', inputs.targets), ',chrome-android,')
+      contains(format(',{0},', inputs.targets), ',chrome-android,') ||
+      contains(format(',{0},', inputs.targets), ',edge-android,') ||
+      contains(format(',{0},', inputs.targets), ',opera-android,')
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - firefox-android
+          - chrome-android
+          - edge-android
+          - opera-android
     env:
       CGO_ENABLED: '0'
-      ANDROID_TARGETS: >-
-        ${{ github.event_name != 'workflow_dispatch' && 'all' || inputs.targets }}
+      TARGET_SELECTED: >-
+        ${{ github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || contains(format(',{0},', inputs.targets), format(',{0},', matrix.target)) }}
     steps:
-      - uses: actions/checkout@v7
+      - if: env.TARGET_SELECTED == 'true'
+        uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v7
+      - if: env.TARGET_SELECTED == 'true'
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
       - name: Build fp-capture
+        if: env.TARGET_SELECTED == 'true'
         run: go build -o /tmp/fp-capture ./cmd/fp-capture
 
       - name: Enable KVM permissions
+        if: env.TARGET_SELECTED == 'true'
         run: |
           if [ -e /dev/kvm ]; then
             sudo chmod a+rw /dev/kvm
@@ -172,7 +186,8 @@ jobs:
             echo "Warning: /dev/kvm not present; emulator may be slow or fail" >&2
           fi
 
-      - name: Run Android Emulator captures
+      - name: Run Android Emulator capture (${{ matrix.target }})
+        if: env.TARGET_SELECTED == 'true'
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -181,22 +196,14 @@ jobs:
           profile: pixel_6
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
-          script: ./scripts/fp-capture/capture-android.sh /tmp/fp-capture _out "${ANDROID_TARGETS}"
+          script: ./scripts/fp-capture/capture-android.sh /tmp/fp-capture _out "${{ matrix.target }}"
 
-      - name: Upload firefox-android artifact
-        if: always() && hashFiles('_out/firefox-android/canonical.json') != ''
+      - name: Upload ${{ matrix.target }} artifact
+        if: always() && env.TARGET_SELECTED == 'true' && hashFiles(format('_out/{0}/canonical.json', matrix.target)) != ''
         uses: actions/upload-artifact@v7
         with:
-          name: fp-firefox-android
-          path: _out/firefox-android
-          retention-days: 14
-
-      - name: Upload chrome-android artifact
-        if: always() && hashFiles('_out/chrome-android/canonical.json') != ''
-        uses: actions/upload-artifact@v7
-        with:
-          name: fp-chrome-android
-          path: _out/chrome-android
+          name: fp-${{ matrix.target }}
+          path: _out/${{ matrix.target }}
           retention-days: 14
 
   chromium-roots:

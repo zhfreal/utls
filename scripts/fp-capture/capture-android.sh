@@ -2,13 +2,13 @@
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
-  echo "Usage: $0 <fp-capture-bin> <out-dir> [targets-csv: firefox-android,chrome-android]" >&2
+  echo "Usage: $0 <fp-capture-bin> <out-dir> [targets-csv: firefox-android,chrome-android,edge-android,opera-android]" >&2
   exit 2
 fi
 
 FP_CAPTURE="$1"
 OUT_DIR="$2"
-TARGETS_CSV="${3:-firefox-android,chrome-android}"
+TARGETS_CSV="${3:-firefox-android,chrome-android,edge-android,opera-android}"
 
 SNI_HOST="fp-capture.10.0.2.2.sslip.io"
 SAMPLES=5
@@ -50,6 +50,54 @@ wait_for_port() {
   return 1
 }
 
+detect_pkg_arch() {
+  local pkg="$1"
+  local abi
+  abi="$(adb shell dumpsys package "$pkg" 2>/dev/null | awk -F= '/primaryCpuAbi=/{print $2; exit}' | tr -d '\r[:space:]')"
+  case "$abi" in
+    arm64-v8a) echo "arm64" ;;
+    armeabi-v7a|armeabi) echo "arm" ;;
+    x86_64) echo "x86_64" ;;
+    x86) echo "x86" ;;
+    *) echo "x86_64" ;;
+  esac
+}
+
+dump_android_debug() {
+  local target="$1"
+  local pkg="$2"
+  echo "[$target] Package info ($pkg):" >&2
+  adb shell dumpsys package "$pkg" 2>/dev/null | grep -E 'versionName=|primaryCpuAbi=' | head -n 6 >&2 || true
+  echo "[$target] Focused window:" >&2
+  adb shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' | head -n 10 >&2 || true
+  echo "[$target] UI hierarchy snippet:" >&2
+  adb shell uiautomator dump /dev/tty 2>/dev/null | head -c 2000 >&2 || true
+  echo "" >&2
+  echo "[$target] Recent logcat:" >&2
+  adb logcat -d 2>/dev/null | tail -n 30 >&2 || true
+}
+
+wait_with_server_poll() {
+  local wait_secs="$1"
+  for _ in $(seq 1 "$wait_secs"); do
+    if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+      break
+    fi
+    sleep 1
+  done
+}
+
+resolve_view_activity() {
+  local pkg="$1"
+  local resolved
+  resolved="$(adb shell cmd package resolve-activity --brief -a android.intent.action.VIEW -d "https://example.com" "$pkg" 2>/dev/null | tail -n 1 | tr -d '\r[:space:]')"
+  if [[ "$resolved" == "$pkg/"* ]]; then
+    echo "$resolved"
+    return 0
+  fi
+  return 1
+}
+
 # Verify sslip.io resolves to 10.0.2.2 from the host before starting captures.
 RESOLVED_IP="$(python3 - <<PY
 import socket, sys
@@ -67,6 +115,7 @@ fi
 echo "[android] Verified ${SNI_HOST} -> ${RESOLVED_IP}"
 
 adb wait-for-device
+echo "[android] Emulator ABI list: $(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
 
 capture_firefox_android() {
   local target="firefox-android"
@@ -118,7 +167,7 @@ PY
     -browser "firefox-android" \
     -browser-version "${fx_ver:-unknown}" \
     -os "android" \
-    -arch "x86_64" \
+    -arch "$(detect_pkg_arch org.mozilla.firefox)" \
     -listen "0.0.0.0:0" \
     -ready-file "$ready_file" \
     -expected-sni "$SNI_HOST" \
@@ -149,12 +198,7 @@ PY
     if [[ "$i" -eq 1 ]]; then
       wait_secs=15
     fi
-    for _ in $(seq 1 "$wait_secs"); do
-      if ! kill -0 "$SERVER_PID" 2>/dev/null; then
-        break
-      fi
-      sleep 1
-    done
+    wait_with_server_poll "$wait_secs"
   done
 
   local rc=0
@@ -163,6 +207,7 @@ PY
   if [[ $rc -ne 0 ]]; then
     echo "[$target] Recent emulator logcat (GeckoConsole/Fenix/ActivityTaskManager):" >&2
     adb logcat -d -s GeckoConsole:* Fenix:* ActivityTaskManager:* 2>/dev/null | tail -n 25 >&2 || true
+    dump_android_debug "$target" "org.mozilla.firefox"
     adb shell am force-stop org.mozilla.firefox || true
     return $rc
   fi
@@ -175,6 +220,32 @@ capture_chrome_android() {
   local target_out="$OUT_DIR/$target"
   mkdir -p "$target_out"
 
+  local chrome_apk="$WORK_DIR/chrome.apk"
+  echo "[$target] Downloading latest Google Chrome Android APK..."
+  if curl -fsSL -A "Mozilla/5.0" -o "$chrome_apk" "https://d.apkpure.com/b/APK/com.android.chrome?version=latest"; then
+    if ! adb install -r -g "$chrome_apk" 2>&1; then
+      echo "[$target] Direct adb install failed, trying --abi armeabi-v7a..." >&2
+      if ! adb install -r -g --abi armeabi-v7a "$chrome_apk" 2>&1; then
+        echo "[$target] Standalone APK install failed, trying XAPK bundle..." >&2
+        local chrome_xapk="$WORK_DIR/chrome.xapk"
+        local xapk_dir="$WORK_DIR/chrome-xapk"
+        mkdir -p "$xapk_dir"
+        curl -fsSL -A "Mozilla/5.0" -o "$chrome_xapk" "https://d.apkpure.com/b/XAPK/com.android.chrome?version=latest" || return 1
+        python3 - "$chrome_xapk" "$xapk_dir" <<'PY'
+import sys, zipfile, os
+with zipfile.ZipFile(sys.argv[1]) as z:
+    for n in z.namelist():
+        if n.endswith(".apk"):
+            z.extract(n, sys.argv[2])
+PY
+        adb install-multiple -r -g "$xapk_dir"/*.apk || return 1
+      fi
+    fi
+  else
+    echo "[$target] Failed to download latest Chrome APK" >&2
+    return 1
+  fi
+
   if ! adb shell pm path com.android.chrome >/dev/null 2>&1; then
     echo "[$target] com.android.chrome is not installed on emulator image" >&2
     return 1
@@ -182,7 +253,16 @@ capture_chrome_android() {
 
   local chrome_ver
   chrome_ver="$(adb shell dumpsys package com.android.chrome | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r[:space:]')"
-  echo "[$target] Found com.android.chrome version=$chrome_ver"
+  local chrome_arch
+  chrome_arch="$(detect_pkg_arch com.android.chrome)"
+  echo "[$target] Installed com.android.chrome version=$chrome_ver arch=$chrome_arch"
+
+  local chrome_major="${chrome_ver%%.*}"
+  if [[ "$chrome_major" == "124" || -z "$chrome_major" ]]; then
+    echo "[$target] Chrome upgrade failed; version is still $chrome_ver" >&2
+    dump_android_debug "$target" "com.android.chrome"
+    return 1
+  fi
 
   adb shell 'echo "_ --disable-fre --no-first-run --disable-quic --no-default-browser-check" > /data/local/tmp/chrome-command-line'
   adb shell am set-debug-app --persistent com.android.chrome || true
@@ -193,12 +273,12 @@ capture_chrome_android() {
     -browser "chrome-android" \
     -browser-version "${chrome_ver:-unknown}" \
     -os "android" \
-    -arch "x86_64" \
+    -arch "$chrome_arch" \
     -listen "0.0.0.0:0" \
     -ready-file "$ready_file" \
     -expected-sni "$SNI_HOST" \
     -samples "$SAMPLES" \
-    -timeout 150s \
+    -timeout 180s \
     -artifact-dir "$target_out" &
   SERVER_PID=$!
 
@@ -215,20 +295,236 @@ capture_chrome_android() {
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then
       break
     fi
+    echo "[$target] Opening sample-${i} in Chrome"
     adb shell am force-stop com.android.chrome || true
-    adb shell am start -a android.intent.action.VIEW \
+    adb shell am start -W -a android.intent.action.VIEW \
       -n com.android.chrome/com.google.android.apps.chrome.Main \
-      -d "https://${SNI_HOST}:${port}/sample-${i}" >/dev/null 2>&1 || true
-    sleep 5
+      -d "https://${SNI_HOST}:${port}/sample-${i}" >/dev/null 2>&1 || \
+      adb shell am start -W -a android.intent.action.VIEW \
+        -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.android.chrome >/dev/null 2>&1 || true
+    local wait_secs=5
+    if [[ "$i" -eq 1 ]]; then
+      wait_secs=10
+    fi
+    wait_with_server_poll "$wait_secs"
   done
 
   local rc=0
   wait "$SERVER_PID" || rc=$?
   SERVER_PID=""
-  adb shell am force-stop com.android.chrome || true
   if [[ $rc -ne 0 ]]; then
+    dump_android_debug "$target" "com.android.chrome"
+    adb shell am force-stop com.android.chrome || true
     return $rc
   fi
+  adb shell am force-stop com.android.chrome || true
+  echo "[$target] Capture succeeded -> $target_out/canonical.json"
+}
+
+capture_edge_android() {
+  local target="edge-android"
+  local target_out="$OUT_DIR/$target"
+  mkdir -p "$target_out"
+
+  local edge_apk="$WORK_DIR/edge.apk"
+  echo "[$target] Downloading latest Microsoft Edge Android APK..."
+  curl -fsSL -A "Mozilla/5.0" -o "$edge_apk" "https://d.apkpure.com/b/APK/com.microsoft.emmx?version=latest" || return 1
+
+  if ! adb install -r -g "$edge_apk" 2>&1; then
+    echo "[$target] Direct adb install failed, trying --abi arm64-v8a..." >&2
+    adb install -r -g --abi arm64-v8a "$edge_apk" || return 1
+  fi
+
+  local edge_ver
+  edge_ver="$(adb shell dumpsys package com.microsoft.emmx | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r[:space:]')"
+  local edge_arch
+  edge_arch="$(detect_pkg_arch com.microsoft.emmx)"
+  echo "[$target] Installed com.microsoft.emmx version=$edge_ver arch=$edge_arch"
+
+  adb shell 'echo "_ --disable-fre --no-first-run --disable-quic --no-default-browser-check" > /data/local/tmp/chrome-command-line'
+  adb shell 'echo "_ --disable-fre --no-first-run --disable-quic --no-default-browser-check" > /data/local/tmp/edge-command-line'
+  adb shell am set-debug-app --persistent com.microsoft.emmx || true
+
+  local view_component=""
+  view_component="$(resolve_view_activity com.microsoft.emmx || true)"
+  echo "[$target] Resolved VIEW activity: ${view_component:-<package intent>}"
+
+  local ready_file="$WORK_DIR/edge.addr"
+  "$FP_CAPTURE" capture \
+    -target "$target" \
+    -browser "edge-android" \
+    -browser-version "${edge_ver:-unknown}" \
+    -os "android" \
+    -arch "$edge_arch" \
+    -listen "0.0.0.0:0" \
+    -ready-file "$ready_file" \
+    -expected-sni "$SNI_HOST" \
+    -samples "$SAMPLES" \
+    -timeout 180s \
+    -artifact-dir "$target_out" &
+  SERVER_PID=$!
+
+  local port
+  port="$(wait_for_port "$ready_file")" || {
+    echo "[$target] fp-capture server failed to become ready" >&2
+    kill "$SERVER_PID" 2>/dev/null || true
+    wait "$SERVER_PID" 2>/dev/null || true
+    SERVER_PID=""
+    return 1
+  }
+
+  for i in $(seq 1 8); do
+    if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+      break
+    fi
+    echo "[$target] Opening sample-${i} in Edge"
+    adb shell am force-stop com.microsoft.emmx || true
+    if [[ -n "$view_component" ]]; then
+      adb shell am start -W -a android.intent.action.VIEW \
+        -n "$view_component" \
+        -d "https://${SNI_HOST}:${port}/sample-${i}" >/dev/null 2>&1 || \
+        adb shell am start -W -a android.intent.action.VIEW \
+          -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.microsoft.emmx >/dev/null 2>&1 || true
+    else
+      adb shell am start -W -a android.intent.action.VIEW \
+        -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.microsoft.emmx >/dev/null 2>&1 || true
+    fi
+    local wait_secs=6
+    if [[ "$i" -eq 1 ]]; then
+      wait_secs=12
+    fi
+    wait_with_server_poll "$wait_secs"
+  done
+
+  local rc=0
+  wait "$SERVER_PID" || rc=$?
+  SERVER_PID=""
+  if [[ $rc -ne 0 ]]; then
+    dump_android_debug "$target" "com.microsoft.emmx"
+    adb shell am force-stop com.microsoft.emmx || true
+    return $rc
+  fi
+  adb shell am force-stop com.microsoft.emmx || true
+  echo "[$target] Capture succeeded -> $target_out/canonical.json"
+}
+
+capture_opera_android() {
+  local target="opera-android"
+  local target_out="$OUT_DIR/$target"
+  mkdir -p "$target_out"
+
+  local apk_url
+  apk_url="$(python3 - <<'PY'
+import re, sys, urllib.parse, urllib.request
+
+base = "https://ftp.opera.com/pub/opera/android/"
+html = urllib.request.urlopen(base, timeout=20).read().decode("utf-8", "ignore")
+dirs = re.findall(r'href="([0-9][^"]+)/"', html)
+if not dirs:
+    sys.stderr.write("No Opera Android release directories found\n")
+    sys.exit(1)
+
+def num_key(s):
+    return [int(x) for x in re.findall(r"\d+", s)]
+
+dirs = sorted(set(dirs), key=num_key, reverse=True)
+for d in dirs[:5]:
+    sub_url = urllib.parse.urljoin(base, d + "/")
+    try:
+        sub_html = urllib.request.urlopen(sub_url, timeout=20).read().decode("utf-8", "ignore")
+    except Exception:
+        continue
+    x86_apks = sorted(set(re.findall(r'href="([^"]*_Generic_Opera_x86_LZMA\.apk)"', sub_html)))
+    if x86_apks:
+        print(urllib.parse.urljoin(sub_url, x86_apks[-1]))
+        sys.exit(0)
+    arm8_apks = sorted(set(re.findall(r'href="([^"]*_Generic_Opera_arm8_LZMA\.apk)"', sub_html)))
+    if arm8_apks:
+        print(urllib.parse.urljoin(sub_url, arm8_apks[-1]))
+        sys.exit(0)
+
+sys.stderr.write("Could not locate an Opera Android APK\n")
+sys.exit(1)
+PY
+)" || return 1
+
+  echo "[$target] Downloading Opera Android APK: $apk_url"
+  local opera_apk="$WORK_DIR/opera.apk"
+  curl -fsSL -o "$opera_apk" "$apk_url" || return 1
+  adb install -r -g "$opera_apk" || return 1
+
+  local opera_ver
+  opera_ver="$(adb shell dumpsys package com.opera.browser | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r[:space:]')"
+  local opera_arch
+  opera_arch="$(detect_pkg_arch com.opera.browser)"
+  echo "[$target] Installed com.opera.browser version=$opera_ver arch=$opera_arch"
+
+  adb shell 'echo "_ --disable-fre --no-first-run --disable-quic --no-default-browser-check" > /data/local/tmp/chrome-command-line'
+  adb shell am set-debug-app --persistent com.opera.browser || true
+
+  local view_component=""
+  view_component="$(resolve_view_activity com.opera.browser || true)"
+  echo "[$target] Resolved VIEW activity: ${view_component:-<package intent>}"
+
+  local ready_file="$WORK_DIR/opera.addr"
+  "$FP_CAPTURE" capture \
+    -target "$target" \
+    -browser "opera-android" \
+    -browser-version "${opera_ver:-unknown}" \
+    -os "android" \
+    -arch "$opera_arch" \
+    -listen "0.0.0.0:0" \
+    -ready-file "$ready_file" \
+    -expected-sni "$SNI_HOST" \
+    -samples "$SAMPLES" \
+    -timeout 180s \
+    -artifact-dir "$target_out" &
+  SERVER_PID=$!
+
+  local port
+  port="$(wait_for_port "$ready_file")" || {
+    echo "[$target] fp-capture server failed to become ready" >&2
+    kill "$SERVER_PID" 2>/dev/null || true
+    wait "$SERVER_PID" 2>/dev/null || true
+    SERVER_PID=""
+    return 1
+  }
+
+  for i in $(seq 1 8); do
+    if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+      break
+    fi
+    echo "[$target] Opening sample-${i} in Opera"
+    adb shell am force-stop com.opera.browser || true
+    if [[ -n "$view_component" ]]; then
+      adb shell am start -W -a android.intent.action.VIEW \
+        -n "$view_component" \
+        -d "https://${SNI_HOST}:${port}/sample-${i}" >/dev/null 2>&1 || \
+        adb shell am start -W -a android.intent.action.VIEW \
+          -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.opera.browser >/dev/null 2>&1 || true
+    else
+      adb shell am start -W -a android.intent.action.VIEW \
+        -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.opera.browser >/dev/null 2>&1 || \
+        adb shell am start -W -a android.intent.action.VIEW \
+          -n com.opera.browser/com.opera.Opera \
+          -d "https://${SNI_HOST}:${port}/sample-${i}" >/dev/null 2>&1 || true
+    fi
+    local wait_secs=6
+    if [[ "$i" -eq 1 ]]; then
+      wait_secs=12
+    fi
+    wait_with_server_poll "$wait_secs"
+  done
+
+  local rc=0
+  wait "$SERVER_PID" || rc=$?
+  SERVER_PID=""
+  if [[ $rc -ne 0 ]]; then
+    dump_android_debug "$target" "com.opera.browser"
+    adb shell am force-stop com.opera.browser || true
+    return $rc
+  fi
+  adb shell am force-stop com.opera.browser || true
   echo "[$target] Capture succeeded -> $target_out/canonical.json"
 }
 
@@ -243,6 +539,20 @@ fi
 if should_run "chrome-android"; then
   if ! capture_chrome_android; then
     echo "[chrome-android] capture failed" >&2
+    OVERALL_RC=1
+  fi
+fi
+
+if should_run "edge-android"; then
+  if ! capture_edge_android; then
+    echo "[edge-android] capture failed" >&2
+    OVERALL_RC=1
+  fi
+fi
+
+if should_run "opera-android"; then
+  if ! capture_opera_android; then
+    echo "[opera-android] capture failed" >&2
     OVERALL_RC=1
   fi
 fi
