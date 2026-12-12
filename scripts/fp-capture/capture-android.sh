@@ -96,7 +96,7 @@ try_dismiss_onboarding() {
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then
       return 0
     fi
-    timeout 15s adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 || true
+    timeout 30s adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 || true
     local ui_xml
     ui_xml="$(adb shell cat /data/local/tmp/ui.xml 2>/dev/null || true)"
     if [[ -z "$ui_xml" ]]; then
@@ -164,7 +164,7 @@ PY
       lbl="${rest#* }"
       echo "[$target] Onboarding tap step ${step} at (${cx}, ${cy}) matching '${lbl}'"
       adb shell input tap "$cx" "$cy" || true
-      wait_with_server_poll 3
+      wait_with_server_poll 5
     else
       break
     fi
@@ -347,7 +347,7 @@ install_aptoide_apks() {
   mkdir -p "$apk_dir"
 
   echo "[$target] Downloading base APK ($pkg $resolved_ver): $base_url"
-  curl -fsSL --connect-timeout 20 --max-time 180 --retry 2 -A "Mozilla/5.0" -o "$apk_dir/base.apk" "$base_url" || return 1
+  curl -fsSL --connect-timeout 20 --max-time 300 --retry 2 -A "Mozilla/5.0" -o "$apk_dir/base.apk" "$base_url" || return 1
 
   local apks=("$apk_dir/base.apk")
   if [[ -n "$splits_csv" ]]; then
@@ -366,15 +366,15 @@ install_aptoide_apks() {
 
   if [[ ${#apks[@]} -gt 1 ]]; then
     echo "[$target] Installing ${#apks[@]} APKs via adb install-multiple..."
-    if ! timeout 180s adb install-multiple -r -g "${apks[@]}" 2>&1; then
+    if ! timeout 300s adb install-multiple -r -g "${apks[@]}" 2>&1; then
       echo "[$target] install-multiple failed, retrying with -d..." >&2
-      timeout 180s adb install-multiple -r -d -g "${apks[@]}" || return 1
+      timeout 300s adb install-multiple -r -d -g "${apks[@]}" || return 1
     fi
   else
     echo "[$target] Installing standalone APK via adb install..."
-    if ! timeout 180s adb install -r -g "${apks[0]}" 2>&1; then
+    if ! timeout 300s adb install -r -g "${apks[0]}" 2>&1; then
       echo "[$target] adb install failed, retrying with -d..." >&2
-      timeout 180s adb install -r -d -g "${apks[0]}" || return 1
+      timeout 300s adb install -r -d -g "${apks[0]}" || return 1
     fi
   fi
 }
@@ -647,7 +647,7 @@ capture_edge_android() {
     -ready-file "$ready_file" \
     -expected-sni "$SNI_HOST" \
     -samples "$SAMPLES" \
-    -timeout 240s \
+    -timeout 360s \
     -artifact-dir "$target_out" &
   SERVER_PID=$!
 
@@ -667,23 +667,23 @@ capture_edge_android() {
     fi
     echo "[$target] Opening sample-${i} in Edge"
     if [[ -n "$view_component" ]]; then
-      timeout 20s adb shell am start -a android.intent.action.VIEW \
+      timeout 30s adb shell am start -a android.intent.action.VIEW \
         -n "$view_component" \
         -d "https://${SNI_HOST}:${port}/sample-${i}" || \
-        timeout 20s adb shell am start -a android.intent.action.VIEW \
+        timeout 30s adb shell am start -a android.intent.action.VIEW \
           -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.microsoft.emmx || true
     else
-      timeout 20s adb shell am start -a android.intent.action.VIEW \
+      timeout 30s adb shell am start -a android.intent.action.VIEW \
         -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.microsoft.emmx || true
     fi
     if [[ "$i" -eq 1 ]]; then
-      wait_with_server_poll 15
+      wait_with_server_poll 45
       if kill -0 "$SERVER_PID" 2>/dev/null; then
         try_dismiss_onboarding "$target"
-        wait_with_server_poll 10
+        wait_with_server_poll 20
       fi
     else
-      wait_with_server_poll 8
+      wait_with_server_poll 15
     fi
   done
 
