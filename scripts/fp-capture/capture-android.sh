@@ -98,6 +98,93 @@ resolve_view_activity() {
   return 1
 }
 
+resolve_aptoide_apk() {
+  local pkg="$1"
+  local emu_abis="$2"
+  python3 - "$pkg" "$emu_abis" <<'PY'
+import json, struct, sys, urllib.request
+
+pkg = sys.argv[1]
+emu_abis = [a.strip() for a in sys.argv[2].split(",") if a.strip()]
+headers = {"User-Agent": "Mozilla/5.0"}
+
+def fetch_json(url):
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.loads(r.read())
+
+def peek_zip_abis(url):
+    req = urllib.request.Request(url, method="HEAD", headers=headers)
+    with urllib.request.urlopen(req, timeout=20) as r:
+        size = int(r.headers["Content-Length"])
+        final = r.url
+    tail_len = min(size, 524288)
+    tail_start = size - tail_len
+    tail = urllib.request.urlopen(
+        urllib.request.Request(final, headers={**headers, "Range": f"bytes={tail_start}-{size - 1}"}),
+        timeout=25,
+    ).read()
+    eocd = tail.rfind(b"PK\x05\x06")
+    if eocd < 0:
+        return None
+    cd_size, cd_offset = struct.unpack_from("<II", tail, eocd + 12)
+    if cd_offset >= tail_start:
+        cd = tail[cd_offset - tail_start : cd_offset - tail_start + cd_size]
+    else:
+        cd = urllib.request.urlopen(
+            urllib.request.Request(final, headers={**headers, "Range": f"bytes={cd_offset}-{cd_offset + cd_size - 1}"}),
+            timeout=25,
+        ).read()
+    pos = 0
+    abis = set()
+    while pos + 46 <= len(cd) and cd[pos : pos + 4] == b"PK\x01\x02":
+        nlen, xlen, clen = struct.unpack_from("<HHH", cd, pos + 28)
+        fname = cd[pos + 46 : pos + 46 + nlen].decode("utf-8", "replace")
+        if fname.startswith("lib/") and len(fname.split("/")) > 2:
+            abis.add(fname.split("/")[1])
+        pos += 46 + nlen + xlen + clen
+    return sorted(abis)
+
+versions_url = f"https://ws75.aptoide.com/api/7/listAppVersions/package_name={pkg}/limit=12"
+versions_data = fetch_json(versions_url)
+candidates = versions_data.get("list", [])
+if not candidates:
+    meta_data = fetch_json(f"https://ws75.aptoide.com/api/7/app/get/package_name={pkg}")
+    node = meta_data.get("nodes", {}).get("meta", {}).get("data", {})
+    if node:
+        candidates = [node]
+
+for item in candidates:
+    app_id = item.get("id")
+    if app_id:
+        meta_data = fetch_json(f"https://ws75.aptoide.com/api/7/app/get/app_id={app_id}")
+        node = meta_data.get("nodes", {}).get("meta", {}).get("data", {})
+    else:
+        node = item
+    f = node.get("file", {})
+    path = f.get("path") or ""
+    ver = f.get("vername") or ""
+    filesize = int(f.get("filesize") or 0)
+    if not path or filesize < 50_000_000:
+        sys.stderr.write(f"[aptoide] skip {pkg} ver={ver} size={filesize} (stub or missing path)\n")
+        continue
+    try:
+        abis = peek_zip_abis(path)
+    except Exception as e:
+        sys.stderr.write(f"[aptoide] peek error for {pkg} ver={ver}: {e}\n")
+        continue
+    sys.stderr.write(f"[aptoide] candidate {pkg} ver={ver} size={filesize} abis={abis}\n")
+    if abis is None:
+        continue
+    if len(abis) == 0 or any(a in emu_abis for a in abis):
+        print(f"{ver}|{path}")
+        sys.exit(0)
+
+sys.stderr.write(f"[aptoide] no compatible standalone APK found for {pkg} on {emu_abis}\n")
+sys.exit(1)
+PY
+}
+
 # Verify sslip.io resolves to 10.0.2.2 from the host before starting captures.
 RESOLVED_IP="$(python3 - <<PY
 import socket, sys
@@ -115,7 +202,8 @@ fi
 echo "[android] Verified ${SNI_HOST} -> ${RESOLVED_IP}"
 
 adb wait-for-device
-echo "[android] Emulator ABI list: $(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
+EMULATOR_ABIS="$(adb shell getprop ro.product.cpu.abilist | tr -d '\r[:space:]')"
+echo "[android] Emulator ABI list: ${EMULATOR_ABIS}"
 
 capture_firefox_android() {
   local target="firefox-android"
@@ -220,30 +308,17 @@ capture_chrome_android() {
   local target_out="$OUT_DIR/$target"
   mkdir -p "$target_out"
 
+  local resolved
+  resolved="$(resolve_aptoide_apk com.android.chrome "$EMULATOR_ABIS")" || return 1
+  local resolved_ver="${resolved%%|*}"
+  local apk_url="${resolved#*|}"
+  echo "[$target] Downloading Google Chrome Android APK ($resolved_ver): $apk_url"
+
   local chrome_apk="$WORK_DIR/chrome.apk"
-  echo "[$target] Downloading latest Google Chrome Android APK..."
-  if curl -fsSL -A "Mozilla/5.0" -o "$chrome_apk" "https://d.apkpure.com/b/APK/com.android.chrome?version=latest"; then
-    if ! adb install -r -g "$chrome_apk" 2>&1; then
-      echo "[$target] Direct adb install failed, trying --abi armeabi-v7a..." >&2
-      if ! adb install -r -g --abi armeabi-v7a "$chrome_apk" 2>&1; then
-        echo "[$target] Standalone APK install failed, trying XAPK bundle..." >&2
-        local chrome_xapk="$WORK_DIR/chrome.xapk"
-        local xapk_dir="$WORK_DIR/chrome-xapk"
-        mkdir -p "$xapk_dir"
-        curl -fsSL -A "Mozilla/5.0" -o "$chrome_xapk" "https://d.apkpure.com/b/XAPK/com.android.chrome?version=latest" || return 1
-        python3 - "$chrome_xapk" "$xapk_dir" <<'PY'
-import sys, zipfile, os
-with zipfile.ZipFile(sys.argv[1]) as z:
-    for n in z.namelist():
-        if n.endswith(".apk"):
-            z.extract(n, sys.argv[2])
-PY
-        adb install-multiple -r -g "$xapk_dir"/*.apk || return 1
-      fi
-    fi
-  else
-    echo "[$target] Failed to download latest Chrome APK" >&2
-    return 1
+  curl -fsSL -A "Mozilla/5.0" -o "$chrome_apk" "$apk_url" || return 1
+  if ! adb install -r -g "$chrome_apk" 2>&1; then
+    echo "[$target] Direct adb install failed, retrying with -d..." >&2
+    adb install -r -d -g "$chrome_apk" || return 1
   fi
 
   if ! adb shell pm path com.android.chrome >/dev/null 2>&1; then
@@ -326,10 +401,14 @@ capture_edge_android() {
   local target_out="$OUT_DIR/$target"
   mkdir -p "$target_out"
 
-  local edge_apk="$WORK_DIR/edge.apk"
-  echo "[$target] Downloading latest Microsoft Edge Android APK..."
-  curl -fsSL -A "Mozilla/5.0" -o "$edge_apk" "https://d.apkpure.com/b/APK/com.microsoft.emmx?version=latest" || return 1
+  local resolved
+  resolved="$(resolve_aptoide_apk com.microsoft.emmx "$EMULATOR_ABIS")" || return 1
+  local resolved_ver="${resolved%%|*}"
+  local apk_url="${resolved#*|}"
+  echo "[$target] Downloading Microsoft Edge Android APK ($resolved_ver): $apk_url"
 
+  local edge_apk="$WORK_DIR/edge.apk"
+  curl -fsSL -A "Mozilla/5.0" -o "$edge_apk" "$apk_url" || return 1
   if ! adb install -r -g "$edge_apk" 2>&1; then
     echo "[$target] Direct adb install failed, trying --abi arm64-v8a..." >&2
     adb install -r -g --abi arm64-v8a "$edge_apk" || return 1
@@ -414,9 +493,10 @@ capture_opera_android() {
   mkdir -p "$target_out"
 
   local apk_url
-  apk_url="$(python3 - <<'PY'
+  apk_url="$(python3 - "$EMULATOR_ABIS" <<'PY'
 import re, sys, urllib.parse, urllib.request
 
+emu_abis = [a.strip() for a in sys.argv[1].split(",") if a.strip()]
 base = "https://ftp.opera.com/pub/opera/android/"
 html = urllib.request.urlopen(base, timeout=20).read().decode("utf-8", "ignore")
 dirs = re.findall(r'href="([0-9][^"]+)/"', html)
@@ -427,6 +507,17 @@ if not dirs:
 def num_key(s):
     return [int(x) for x in re.findall(r"\d+", s)]
 
+# Match emulator ABI list in priority order (arm64-v8a -> arm8, x86 -> x86, armeabi-v7a -> arm7)
+abi_suffixes = []
+if "arm64-v8a" in emu_abis:
+    abi_suffixes.append("_Generic_Opera_arm8_LZMA.apk")
+if "x86" in emu_abis:
+    abi_suffixes.append("_Generic_Opera_x86_LZMA.apk")
+if "armeabi-v7a" in emu_abis or "armeabi" in emu_abis:
+    abi_suffixes.append("_Generic_Opera_arm7_LZMA.apk")
+if not abi_suffixes:
+    abi_suffixes = ["_Generic_Opera_arm8_LZMA.apk", "_Generic_Opera_x86_LZMA.apk"]
+
 dirs = sorted(set(dirs), key=num_key, reverse=True)
 for d in dirs[:5]:
     sub_url = urllib.parse.urljoin(base, d + "/")
@@ -434,16 +525,13 @@ for d in dirs[:5]:
         sub_html = urllib.request.urlopen(sub_url, timeout=20).read().decode("utf-8", "ignore")
     except Exception:
         continue
-    x86_apks = sorted(set(re.findall(r'href="([^"]*_Generic_Opera_x86_LZMA\.apk)"', sub_html)))
-    if x86_apks:
-        print(urllib.parse.urljoin(sub_url, x86_apks[-1]))
-        sys.exit(0)
-    arm8_apks = sorted(set(re.findall(r'href="([^"]*_Generic_Opera_arm8_LZMA\.apk)"', sub_html)))
-    if arm8_apks:
-        print(urllib.parse.urljoin(sub_url, arm8_apks[-1]))
-        sys.exit(0)
+    for suffix in abi_suffixes:
+        apks = sorted(set(re.findall(rf'href="([^"]*{re.escape(suffix)})"', sub_html)))
+        if apks:
+            print(urllib.parse.urljoin(sub_url, apks[-1]))
+            sys.exit(0)
 
-sys.stderr.write("Could not locate an Opera Android APK\n")
+sys.stderr.write(f"Could not locate an Opera Android APK matching {emu_abis}\n")
 sys.exit(1)
 PY
 )" || return 1

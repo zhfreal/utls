@@ -155,11 +155,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target:
-          - firefox-android
-          - chrome-android
-          - edge-android
-          - opera-android
+        include:
+          - target: firefox-android
+            api-level: 35
+          - target: chrome-android
+            api-level: 33
+          - target: edge-android
+            api-level: 35
+          - target: opera-android
+            api-level: 35
     env:
       CGO_ENABLED: '0'
       TARGET_SELECTED: >-
@@ -190,7 +194,7 @@ jobs:
         if: env.TARGET_SELECTED == 'true'
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
