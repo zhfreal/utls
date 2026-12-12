@@ -143,7 +143,7 @@ jobs:
 
   android-mobile:
     name: Android (${{ matrix.target }})
-    timeout-minutes: 35
+    timeout-minutes: 25
     if: >-
       github.event_name != 'workflow_dispatch' ||
       inputs.targets == 'all' ||
@@ -151,35 +151,31 @@ jobs:
       contains(format(',{0},', inputs.targets), ',chrome-android,') ||
       contains(format(',{0},', inputs.targets), ',edge-android,') ||
       contains(format(',{0},', inputs.targets), ',opera-android,')
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - target: firefox-android
+            os: ubuntu-latest
             api-level: 35
             arch: x86_64
-            disable-hw-accel: auto
             cores: 2
-            boot-timeout: 600
           - target: chrome-android
+            os: ubuntu-latest
             api-level: 35
             arch: x86_64
-            disable-hw-accel: auto
             cores: 2
-            boot-timeout: 600
           - target: edge-android
-            api-level: 30
+            os: macos-latest
+            api-level: 35
             arch: arm64-v8a
-            disable-hw-accel: true
             cores: 4
-            boot-timeout: 1200
           - target: opera-android
+            os: ubuntu-latest
             api-level: 30
             arch: x86
-            disable-hw-accel: auto
             cores: 2
-            boot-timeout: 600
     env:
       CGO_ENABLED: '0'
       TARGET_SELECTED: >-
@@ -198,13 +194,20 @@ jobs:
         run: go build -o /tmp/fp-capture ./cmd/fp-capture
 
       - name: Enable KVM permissions
-        if: env.TARGET_SELECTED == 'true'
+        if: env.TARGET_SELECTED == 'true' && matrix.os == 'ubuntu-latest'
         run: |
           if [ -e /dev/kvm ]; then
             sudo chmod a+rw /dev/kvm
           else
             echo "Warning: /dev/kvm not present; emulator may be slow or fail" >&2
           fi
+
+      - name: Check macOS virtualization support
+        if: env.TARGET_SELECTED == 'true' && matrix.os == 'macos-latest'
+        run: |
+          uname -a
+          sysctl -n kern.hv_support || true
+          echo "ANDROID_HOME=${ANDROID_HOME:-}"
 
       - name: Run Android Emulator capture (${{ matrix.target }})
         if: env.TARGET_SELECTED == 'true'
@@ -214,8 +217,6 @@ jobs:
           target: google_apis
           arch: ${{ matrix.arch }}
           cores: ${{ matrix.cores }}
-          disable-linux-hw-accel: ${{ matrix.disable-hw-accel }}
-          emulator-boot-timeout: ${{ matrix.boot-timeout }}
           profile: pixel_6
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true

@@ -63,6 +63,25 @@ detect_pkg_arch() {
   esac
 }
 
+run_with_timeout() {
+  local secs="$1"
+  shift
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "${secs}s" "$@"
+  elif command -v gtimeout >/dev/null 2>&1; then
+    gtimeout "${secs}s" "$@"
+  else
+    python3 - "$secs" "$@" <<'PY'
+import subprocess, sys
+secs = int(sys.argv[1])
+try:
+    sys.exit(subprocess.run(sys.argv[2:], timeout=secs).returncode)
+except subprocess.TimeoutExpired:
+    sys.exit(124)
+PY
+  fi
+}
+
 dump_android_debug() {
   local target="$1"
   local pkg="$2"
@@ -71,7 +90,7 @@ dump_android_debug() {
   echo "[$target] Focused window:" >&2
   adb shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' | head -n 10 >&2 || true
   echo "[$target] UI hierarchy snippet:" >&2
-  timeout 15s adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 || true
+  run_with_timeout 15 adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 || true
   adb shell cat /data/local/tmp/ui.xml 2>/dev/null | head -c 3000 >&2 || true
   echo "" >&2
   echo "[$target] Filtered crash/activity logcat:" >&2
@@ -96,7 +115,7 @@ try_dismiss_onboarding() {
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then
       return 0
     fi
-    timeout 30s adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 || true
+    run_with_timeout 30 adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 || true
     local ui_xml
     ui_xml="$(adb shell cat /data/local/tmp/ui.xml 2>/dev/null || true)"
     if [[ -z "$ui_xml" ]]; then
@@ -366,15 +385,15 @@ install_aptoide_apks() {
 
   if [[ ${#apks[@]} -gt 1 ]]; then
     echo "[$target] Installing ${#apks[@]} APKs via adb install-multiple..."
-    if ! timeout 300s adb install-multiple -r -g "${apks[@]}" 2>&1; then
+    if ! run_with_timeout 300 adb install-multiple -r -g "${apks[@]}" 2>&1; then
       echo "[$target] install-multiple failed, retrying with -d..." >&2
-      timeout 300s adb install-multiple -r -d -g "${apks[@]}" || return 1
+      run_with_timeout 300 adb install-multiple -r -d -g "${apks[@]}" || return 1
     fi
   else
     echo "[$target] Installing standalone APK via adb install..."
-    if ! timeout 300s adb install -r -g "${apks[0]}" 2>&1; then
+    if ! run_with_timeout 300 adb install -r -g "${apks[0]}" 2>&1; then
       echo "[$target] adb install failed, retrying with -d..." >&2
-      timeout 300s adb install -r -d -g "${apks[0]}" || return 1
+      run_with_timeout 300 adb install -r -d -g "${apks[0]}" || return 1
     fi
   fi
 }
@@ -437,7 +456,7 @@ PY
   echo "[$target] Downloading Fenix APK: $apk_url"
   local apk_path="$WORK_DIR/fenix-x86_64.apk"
   curl -fsSL --connect-timeout 20 --max-time 180 --retry 2 -o "$apk_path" "$apk_url" || return 1
-  timeout 180s adb install -r -g "$apk_path" || return 1
+  run_with_timeout 180 adb install -r -g "$apk_path" || return 1
 
   local fx_ver
   fx_ver="$(adb shell dumpsys package org.mozilla.firefox | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r[:space:]')"
@@ -526,7 +545,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
             dst.write(chunk)
 PY
 
-  timeout 180s adb install -r -g "$chrome_apk" || return 1
+  run_with_timeout 180 adb install -r -g "$chrome_apk" || return 1
 
   local chrome_pkg="org.chromium.chrome"
   if ! adb shell pm path "$chrome_pkg" >/dev/null 2>&1; then
@@ -578,16 +597,16 @@ PY
     fi
     echo "[$target] Opening sample-${i} in Chrome"
     if [[ -n "$view_component" ]]; then
-      timeout 20s adb shell am start -a android.intent.action.VIEW \
+      run_with_timeout 20 adb shell am start -a android.intent.action.VIEW \
         -n "$view_component" \
         -d "https://${SNI_HOST}:${port}/sample-${i}" || \
-        timeout 20s adb shell am start -a android.intent.action.VIEW \
+        run_with_timeout 20 adb shell am start -a android.intent.action.VIEW \
           -d "https://${SNI_HOST}:${port}/sample-${i}" -p "$chrome_pkg" || true
     else
-      timeout 20s adb shell am start -a android.intent.action.VIEW \
+      run_with_timeout 20 adb shell am start -a android.intent.action.VIEW \
         -n "${chrome_pkg}/com.google.android.apps.chrome.Main" \
         -d "https://${SNI_HOST}:${port}/sample-${i}" || \
-        timeout 20s adb shell am start -a android.intent.action.VIEW \
+        run_with_timeout 20 adb shell am start -a android.intent.action.VIEW \
           -d "https://${SNI_HOST}:${port}/sample-${i}" -p "$chrome_pkg" || true
     fi
     if [[ "$i" -eq 1 ]]; then
@@ -618,9 +637,26 @@ capture_edge_android() {
   local target_out="$OUT_DIR/$target"
   mkdir -p "$target_out"
 
-  local resolved
-  resolved="$(resolve_aptoide_apk com.microsoft.emmx "$EMULATOR_ABIS")" || return 1
-  install_aptoide_apks "$target" "com.microsoft.emmx" "$resolved" || return 1
+  local edge_apk="$WORK_DIR/edge.apk"
+  local installed=0
+  echo "[$target] Attempting standalone Edge APK download from APKPure..."
+  if curl -fsSL --connect-timeout 20 --max-time 240 --retry 2 -A "Mozilla/5.0" -o "$edge_apk" "https://d.apkpure.com/b/APK/com.microsoft.emmx?version=latest" && \
+     python3 -c 'import zipfile,sys; zipfile.ZipFile(sys.argv[1]).namelist()' "$edge_apk" >/dev/null 2>&1; then
+    echo "[$target] Installing standalone APKPure Edge APK via adb install..."
+    if run_with_timeout 240 adb install -r -g "$edge_apk" 2>&1; then
+      installed=1
+    else
+      echo "[$target] APKPure Edge adb install failed, falling back to Aptoide..." >&2
+    fi
+  else
+    echo "[$target] APKPure Edge download unavailable, falling back to Aptoide..." >&2
+  fi
+
+  if [[ "$installed" -ne 1 ]]; then
+    local resolved
+    resolved="$(resolve_aptoide_apk com.microsoft.emmx "$EMULATOR_ABIS")" || return 1
+    install_aptoide_apks "$target" "com.microsoft.emmx" "$resolved" || return 1
+  fi
 
   local edge_ver
   edge_ver="$(adb shell dumpsys package com.microsoft.emmx | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r[:space:]')"
@@ -647,7 +683,7 @@ capture_edge_android() {
     -ready-file "$ready_file" \
     -expected-sni "$SNI_HOST" \
     -samples "$SAMPLES" \
-    -timeout 360s \
+    -timeout 240s \
     -artifact-dir "$target_out" &
   SERVER_PID=$!
 
@@ -667,23 +703,23 @@ capture_edge_android() {
     fi
     echo "[$target] Opening sample-${i} in Edge"
     if [[ -n "$view_component" ]]; then
-      timeout 30s adb shell am start -a android.intent.action.VIEW \
+      run_with_timeout 20 adb shell am start -a android.intent.action.VIEW \
         -n "$view_component" \
         -d "https://${SNI_HOST}:${port}/sample-${i}" || \
-        timeout 30s adb shell am start -a android.intent.action.VIEW \
+        run_with_timeout 20 adb shell am start -a android.intent.action.VIEW \
           -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.microsoft.emmx || true
     else
-      timeout 30s adb shell am start -a android.intent.action.VIEW \
+      run_with_timeout 20 adb shell am start -a android.intent.action.VIEW \
         -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.microsoft.emmx || true
     fi
     if [[ "$i" -eq 1 ]]; then
-      wait_with_server_poll 45
+      wait_with_server_poll 25
       if kill -0 "$SERVER_PID" 2>/dev/null; then
         try_dismiss_onboarding "$target"
-        wait_with_server_poll 20
+        wait_with_server_poll 15
       fi
     else
-      wait_with_server_poll 15
+      wait_with_server_poll 8
     fi
   done
 
@@ -751,7 +787,7 @@ PY
   echo "[$target] Downloading Opera Android APK: $apk_url"
   local opera_apk="$WORK_DIR/opera.apk"
   curl -fsSL --connect-timeout 20 --max-time 180 --retry 2 -o "$opera_apk" "$apk_url" || return 1
-  timeout 180s adb install -r -g "$opera_apk" || return 1
+  run_with_timeout 180 adb install -r -g "$opera_apk" || return 1
 
   local opera_ver
   opera_ver="$(adb shell dumpsys package com.opera.browser | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r[:space:]')"
@@ -796,15 +832,15 @@ PY
     fi
     echo "[$target] Opening sample-${i} in Opera"
     if [[ -n "$view_component" ]]; then
-      timeout 20s adb shell am start -a android.intent.action.VIEW \
+      run_with_timeout 20 adb shell am start -a android.intent.action.VIEW \
         -n "$view_component" \
         -d "https://${SNI_HOST}:${port}/sample-${i}" || \
-        timeout 20s adb shell am start -a android.intent.action.VIEW \
+        run_with_timeout 20 adb shell am start -a android.intent.action.VIEW \
           -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.opera.browser || true
     else
-      timeout 20s adb shell am start -a android.intent.action.VIEW \
+      run_with_timeout 20 adb shell am start -a android.intent.action.VIEW \
         -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.opera.browser || \
-        timeout 20s adb shell am start -a android.intent.action.VIEW \
+        run_with_timeout 20 adb shell am start -a android.intent.action.VIEW \
           -n com.opera.browser/com.opera.Opera \
           -d "https://${SNI_HOST}:${port}/sample-${i}" || true
     fi
