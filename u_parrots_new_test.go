@@ -21,6 +21,16 @@ func TestNewOnlineFingerprintPresets(t *testing.T) {
 		wantAlpn   bool
 		wantGrease bool
 	}{
+		{"Chrome_158", HelloChrome_158, true, true, true},
+		{"Chrome_Auto", HelloChrome_Auto, true, true, true},
+		{"Edge_158", HelloEdge_158, true, true, true},
+		{"Edge_Auto", HelloEdge_Auto, true, true, true},
+		{"Firefox_162", HelloFirefox_162, true, true, false},
+		{"Firefox_Auto", HelloFirefox_Auto, true, true, false},
+		{"Safari_27_2", HelloSafari_27_2, true, true, true},
+		{"Safari_Auto", HelloSafari_Auto, true, true, true},
+		{"IOS_26_5", HelloIOS_26_5, true, true, true},
+		{"IOS_Auto", HelloIOS_Auto, true, true, true},
 		{"Android_14_OkHttp", HelloAndroid_14_OkHttp, true, true, false},
 		{"Android_15_OkHttp", HelloAndroid_15_OkHttp, true, true, false},
 		{"Android_Auto", HelloAndroid_Auto, true, true, false},
@@ -30,6 +40,8 @@ func TestNewOnlineFingerprintPresets(t *testing.T) {
 		{"Opera_90", HelloOpera_90, true, true, true},
 		{"Opera_91", HelloOpera_91, true, true, true},
 		{"Opera_136", HelloOpera_136, true, true, true},
+		{"Opera_142", HelloOpera_142, true, true, true},
+		{"Opera_Android_104", HelloOpera_Android_104, true, true, true},
 		{"Opera_Auto", HelloOpera_Auto, true, true, true},
 		{"360_122", Hello360_122, true, true, true},
 		{"360_Auto", Hello360_Auto, true, true, true},
@@ -176,7 +188,7 @@ func TestEdge158OmitsTrustAnchors(t *testing.T) {
 		return false
 	}
 
-	for _, id := range []ClientHelloID{HelloEdge_Auto, HelloEdge_158, HelloEdge_155} {
+	for _, id := range []ClientHelloID{HelloEdge_Auto, HelloEdge_158, HelloEdge_155, HelloOpera_Android_104} {
 		uconn := UClient(&net.TCPConn{}, &Config{ServerName: "example.com"}, id)
 		if err := uconn.BuildHandshakeState(); err != nil {
 			t.Fatalf("BuildHandshakeState(%s): %v", id.Str(), err)
@@ -186,11 +198,23 @@ func TestEdge158OmitsTrustAnchors(t *testing.T) {
 		}
 	}
 
-	chromeConn := UClient(&net.TCPConn{}, &Config{ServerName: "example.com"}, HelloChrome_155)
-	if err := chromeConn.BuildHandshakeState(); err != nil {
-		t.Fatalf("BuildHandshakeState(HelloChrome_155): %v", err)
-	}
-	if !hasTrustAnchors(chromeConn.Extensions) {
-		t.Fatal("HelloChrome_155 should include TrustAnchorsExtension")
+	for _, id := range []ClientHelloID{HelloChrome_155, HelloChrome_158, HelloChrome_Auto, HelloOpera_142, HelloOpera_Auto} {
+		uconn := UClient(&net.TCPConn{}, &Config{ServerName: "example.com"}, id)
+		if err := uconn.BuildHandshakeState(); err != nil {
+			t.Fatalf("BuildHandshakeState(%s): %v", id.Str(), err)
+		}
+		var ta *TrustAnchorsExtension
+		for _, ext := range uconn.Extensions {
+			if e, ok := ext.(*TrustAnchorsExtension); ok {
+				ta = e
+				break
+			}
+		}
+		if ta == nil {
+			t.Fatalf("%s should include TrustAnchorsExtension", id.Str())
+		}
+		if len(ta.TrustAnchorIDs) != 28 {
+			t.Fatalf("%s TrustAnchorIDs len = %d, want 28", id.Str(), len(ta.TrustAnchorIDs))
+		}
 	}
 }

@@ -968,7 +968,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				&UtlsGREASEExtension{},
 			}),
 		}, nil
-	case HelloChrome_155, HelloEdge_155, HelloEdge_158:
+	case HelloChrome_155, HelloChrome_158, HelloEdge_155, HelloEdge_158, HelloOpera_142, HelloOpera_Android_104:
 		exts := []TLSExtension{
 			&UtlsGREASEExtension{},
 			&SNIExtension{},
@@ -1020,8 +1020,10 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 			}},
 			&ApplicationSettingsExtensionNew{SupportedProtocols: []string{"h2"}},
 		}
-		if id == HelloChrome_155 {
-			// Edge uses the Microsoft Root Program and omits Chrome's trust_anchors extension.
+		if id == HelloChrome_155 || id == HelloChrome_158 || id == HelloOpera_142 {
+			// Chrome 155/158 (PC & Android) and Opera 142 (PC) advertise the 28 sorted Chrome Root
+			// Store trust anchor IDs, whereas Edge 155/158 (PC & Android) and Opera Android 104 omit
+			// the trust_anchors extension.
 			exts = append(exts, &TrustAnchorsExtension{TrustAnchorIDs: chrome155TrustAnchorIDs()})
 		}
 		exts = append(exts, BoringGREASEECH(), &UtlsGREASEExtension{})
@@ -1674,7 +1676,11 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				},
 			},
 		}, nil
-	case HelloFirefox_157:
+	case HelloFirefox_157, HelloFirefox_162:
+		echPayloadLen := uint16(223) // +16: 239 (Firefox 157 preset)
+		if id == HelloFirefox_162 {
+			echPayloadLen = 224 // +16: 240 (observed across Firefox 162 Linux & Android captures)
+		}
 		return ClientHelloSpec{
 			TLSVersMin: VersionTLS12,
 			TLSVersMax: VersionTLS13,
@@ -1795,7 +1801,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 							AeadId: dicttls.AEAD_CHACHA20_POLY1305,
 						},
 					},
-					CandidatePayloadLens: []uint16{223}, // +16: 239
+					CandidatePayloadLens: []uint16{echPayloadLen},
 				},
 			},
 		}, nil
@@ -2510,7 +2516,7 @@ func utlsIdToSpec(id ClientHelloID) (ClientHelloSpec, error) {
 				},
 			},
 		}, nil
-	case HelloSafari_26_3, HelloIOS_26_3:
+	case HelloSafari_26_3, HelloSafari_27_2, HelloIOS_26_3, HelloIOS_26_5:
 		return ClientHelloSpec{
 			TLSVersMin: VersionTLS12,
 			TLSVersMax: VersionTLS13,

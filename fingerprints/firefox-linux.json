@@ -3,7 +3,7 @@
   "meta": {
     "target": "firefox-linux",
     "browser": "firefox",
-    "browser_version": "161.0",
+    "browser_version": "162.0",
     "os": "linux",
     "arch": "amd64",
     "transport": "tcp"

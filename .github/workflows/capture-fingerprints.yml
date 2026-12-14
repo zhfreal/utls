@@ -149,6 +149,7 @@ jobs:
       inputs.targets == 'all' ||
       contains(format(',{0},', inputs.targets), ',firefox-android,') ||
       contains(format(',{0},', inputs.targets), ',chrome-android,') ||
+      contains(format(',{0},', inputs.targets), ',edge-android,') ||
       contains(format(',{0},', inputs.targets), ',opera-android,')
     runs-on: ${{ matrix.os }}
     strategy:
@@ -161,6 +162,11 @@ jobs:
             arch: x86_64
             cores: 2
           - target: chrome-android
+            os: ubuntu-latest
+            api-level: 35
+            arch: x86_64
+            cores: 2
+          - target: edge-android
             os: ubuntu-latest
             api-level: 35
             arch: x86_64
@@ -198,6 +204,10 @@ jobs:
 
       - name: Run Android Emulator capture (${{ matrix.target }})
         if: env.TARGET_SELECTED == 'true'
+        # Edge Android ships ARM-only APKs (blocked by Cloudflare on Azure IPs and
+        # incompatible with x86_64 binary translators); capture on a real ARM64 device
+        # via capture-android.sh with FP_ANDROID_USE_REVERSE=1 when updating edge-android.
+        continue-on-error: ${{ matrix.target == 'edge-android' }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api-level }}
@@ -215,90 +225,6 @@ jobs:
         with:
           name: fp-${{ matrix.target }}
           path: _out/${{ matrix.target }}
-          retention-days: 14
-
-  android-edge:
-    name: Android (edge-android)
-    timeout-minutes: 20
-    if: >-
-      github.event_name != 'workflow_dispatch' ||
-      inputs.targets == 'all' ||
-      contains(format(',{0},', inputs.targets), ',edge-android,')
-    runs-on: ubuntu-latest
-    env:
-      CGO_ENABLED: '0'
-      ANDROID_SERIAL: 'localhost:15555'
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-
-      - name: Build fp-capture
-        run: go build -o /tmp/fp-capture ./cmd/fp-capture
-
-      - name: Set up binder kernel module and adb
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq android-tools-adb
-          sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" || true
-          sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"
-          sudo modprobe ashmem_linux || true
-          grep binder /proc/filesystems
-          ls -la /dev/binder* 2>/dev/null || true
-
-      - name: Start Redroid (Android 13 + ChromeOS NDK Translation)
-        run: |
-          docker run -d --rm --privileged \
-            --name redroid-edge \
-            -p 15555:5555 \
-            erstt/redroid:13.0.0_ndk_ChromeOS \
-            androidboot.redroid_width=1080 \
-            androidboot.redroid_height=1920 \
-            androidboot.redroid_dpi=420 \
-            androidboot.redroid_gpu_mode=guest \
-            androidboot.use_memfd=1 \
-            androidboot.redroid_net_ndns=1 \
-            androidboot.redroid_net_dns1=8.8.8.8
-          for i in $(seq 1 60); do
-            adb connect localhost:15555 >/dev/null 2>&1 || true
-            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r[:space:]')" = "1" ]; then
-              echo "Redroid booted after $((i * 2))s"
-              break
-            fi
-            sleep 2
-          done
-          adb devices
-          [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r[:space:]')" = "1" ]
-          echo "Native bridge: $(adb shell getprop ro.dalvik.vm.native.bridge | tr -d '\r') sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r') exec=$(adb shell getprop ro.enable.native.bridge.exec | tr -d '\r') exec64=$(adb shell getprop ro.enable.native.bridge.exec64 | tr -d '\r')"
-          adb shell settings put global window_animation_scale 0 || true
-          adb shell settings put global transition_animation_scale 0 || true
-          adb shell settings put global animator_duration_scale 0 || true
-
-      - name: Capture edge-android
-        run: |
-          DOCKER_GW="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' redroid-edge)"
-          echo "Redroid host gateway: ${DOCKER_GW}"
-          FP_ANDROID_SNI_HOST="fp-capture.${DOCKER_GW}.sslip.io" \
-          FP_ANDROID_SNI_IP="${DOCKER_GW}" \
-            ./scripts/fp-capture/capture-android.sh /tmp/fp-capture _out "edge-android"
-
-      - name: Dump Redroid logs on failure
-        if: failure()
-        run: |
-          docker logs redroid-edge | tail -n 80 || true
-
-      - name: Stop Redroid
-        if: always()
-        run: docker rm -f redroid-edge || true
-
-      - name: Upload edge-android artifact
-        if: always() && hashFiles('_out/edge-android/canonical.json') != ''
-        uses: actions/upload-artifact@v7
-        with:
-          name: fp-edge-android
-          path: _out/edge-android
           retention-days: 14
 
   chromium-roots:
@@ -348,7 +274,7 @@ jobs:
   aggregate:
     name: Aggregate & Update Fingerprints
     timeout-minutes: 10
-    needs: [linux-desktop, macos-safari, android-mobile, android-edge, chromium-roots]
+    needs: [linux-desktop, macos-safari, android-mobile, chromium-roots]
     if: always()
     runs-on: ubuntu-latest
     permissions:

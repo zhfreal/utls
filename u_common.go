@@ -609,7 +609,7 @@ var (
 	HelloRandomizedNoALPN = ClientHelloID{helloRandomizedNoALPN, helloAutoVers, nil, nil}
 
 	// The rest will will parrot given browser.
-	HelloFirefox_Auto = HelloFirefox_157
+	HelloFirefox_Auto = HelloFirefox_162
 	HelloFirefox_55   = ClientHelloID{helloFirefox, "55", nil, nil}
 	HelloFirefox_56   = ClientHelloID{helloFirefox, "56", nil, nil}
 	HelloFirefox_63   = ClientHelloID{helloFirefox, "63", nil, nil}
@@ -620,8 +620,9 @@ var (
 	HelloFirefox_120  = ClientHelloID{helloFirefox, "120", nil, nil}
 	HelloFirefox_148  = ClientHelloID{helloFirefox, "148", nil, nil}
 	HelloFirefox_157  = ClientHelloID{helloFirefox, "157", nil, nil}
+	HelloFirefox_162  = ClientHelloID{helloFirefox, "162", nil, nil}
 
-	HelloChrome_Auto        = HelloChrome_155
+	HelloChrome_Auto        = HelloChrome_158
 	HelloChrome_58          = ClientHelloID{helloChrome, "58", nil, nil}
 	HelloChrome_62          = ClientHelloID{helloChrome, "62", nil, nil}
 	HelloChrome_70          = ClientHelloID{helloChrome, "70", nil, nil}
@@ -656,13 +657,17 @@ var (
 	// Chrome 155.0.8059.40 on macOS, with ML-DSA signatures and a snapshot of
 	// the Chrome Root Store trust anchor IDs. See testdata/chrome155_clienthello.md.
 	HelloChrome_155 = ClientHelloID{helloChrome, "155", nil, nil}
+	// Chrome 158 (Linux 158.0.8127.88 and Android 158.0.8127.0) with ML-DSA
+	// signatures and the 28 sorted Chrome Root Store trust anchor IDs (major=43).
+	HelloChrome_158 = ClientHelloID{helloChrome, "158", nil, nil}
 
-	HelloIOS_Auto = HelloIOS_26_3
+	HelloIOS_Auto = HelloIOS_26_5
 	HelloIOS_11_1 = ClientHelloID{helloIOS, "111", nil, nil} // legacy "111" means 11.1
 	HelloIOS_12_1 = ClientHelloID{helloIOS, "12.1", nil, nil}
 	HelloIOS_13   = ClientHelloID{helloIOS, "13", nil, nil}
 	HelloIOS_14   = ClientHelloID{helloIOS, "14", nil, nil}
 	HelloIOS_26_3 = ClientHelloID{helloIOS, "26.3", nil, nil}
+	HelloIOS_26_5 = ClientHelloID{helloIOS, "26.5", nil, nil}
 
 	HelloAndroid_Auto      = HelloAndroid_14_OkHttp
 	HelloAndroid_11_OkHttp = ClientHelloID{helloAndroid, "11", nil, nil}
@@ -675,9 +680,10 @@ var (
 	HelloEdge_155  = ClientHelloID{helloEdge, "155", nil, nil}
 	HelloEdge_158  = ClientHelloID{helloEdge, "158", nil, nil}
 
-	HelloSafari_Auto = HelloSafari_26_3
+	HelloSafari_Auto = HelloSafari_27_2
 	HelloSafari_16_0 = ClientHelloID{helloSafari, "16.0", nil, nil}
 	HelloSafari_26_3 = ClientHelloID{helloSafari, "26.3", nil, nil}
+	HelloSafari_27_2 = ClientHelloID{helloSafari, "27.2", nil, nil}
 
 	Hello360_Auto  = Hello360_122
 	Hello360_7_5   = ClientHelloID{hello360, "7.5", nil, nil}
@@ -688,11 +694,13 @@ var (
 	HelloQQ_11_1   = ClientHelloID{helloQQ, "11.1", nil, nil}
 	HelloQQ_123    = ClientHelloID{helloQQ, "123", nil, nil}
 
-	HelloOpera_Auto = HelloOpera_136
-	HelloOpera_89   = ClientHelloID{helloOpera, "89", nil, nil}
-	HelloOpera_90   = ClientHelloID{helloOpera, "90", nil, nil}
-	HelloOpera_91   = ClientHelloID{helloOpera, "91", nil, nil}
-	HelloOpera_136  = ClientHelloID{helloOpera, "136", nil, nil}
+	HelloOpera_Auto        = HelloOpera_142
+	HelloOpera_89          = ClientHelloID{helloOpera, "89", nil, nil}
+	HelloOpera_90          = ClientHelloID{helloOpera, "90", nil, nil}
+	HelloOpera_91          = ClientHelloID{helloOpera, "91", nil, nil}
+	HelloOpera_136         = ClientHelloID{helloOpera, "136", nil, nil}
+	HelloOpera_142         = ClientHelloID{helloOpera, "142", nil, nil}
+	HelloOpera_Android_104 = ClientHelloID{helloOpera, "Android_104", nil, nil}
 
 	HelloBrave_Auto = HelloBrave_146
 	HelloBrave_146  = ClientHelloID{helloBrave, "146", nil, nil}

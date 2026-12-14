@@ -3,7 +3,7 @@
   "meta": {
     "target": "chrome-android",
     "browser": "chrome-android",
-    "browser_version": "124.0.6367.219",
+    "browser_version": "158.0.8127.0",
     "os": "android",
     "arch": "x86_64",
     "transport": "tcp"
@@ -115,7 +115,7 @@
     "supported_group": true,
     "supported_version": true,
     "key_share": true,
-    "signature_scheme": false
+    "signature_scheme": true
   },
   "canonical_extensions": [
     {
@@ -136,13 +136,18 @@
       "id": 10,
       "id_hex": "0x000a",
       "name": "supported_groups",
-      "raw_len": 10,
+      "raw_len": 12,
       "supported_groups": [
         {
           "id": 2570,
           "id_hex": "0x0a0a",
           "name": "GREASE",
           "is_grease": true
+        },
+        {
+          "id": 4588,
+          "id_hex": "0x11ec",
+          "name": "X25519MLKEM768"
         },
         {
           "id": 29,
@@ -172,8 +177,29 @@
       "id": 13,
       "id_hex": "0x000d",
       "name": "signature_algorithms",
-      "raw_len": 18,
+      "raw_len": 26,
       "signature_algorithms": [
+        {
+          "id": 2570,
+          "id_hex": "0x0a0a",
+          "name": "GREASE",
+          "is_grease": true
+        },
+        {
+          "id": 2308,
+          "id_hex": "0x0904",
+          "name": "MLDSA44"
+        },
+        {
+          "id": 2309,
+          "id_hex": "0x0905",
+          "name": "MLDSA65"
+        },
+        {
+          "id": 2310,
+          "id_hex": "0x0906",
+          "name": "MLDSA87"
+        },
         {
           "id": 1027,
           "id_hex": "0x0403",
@@ -303,6 +329,12 @@
           "grease_key_hex": "00"
         },
         {
+          "group": "X25519MLKEM768",
+          "group_id": 4588,
+          "group_hex": "0x11ec",
+          "key_len": 1216
+        },
+        {
           "group": "x25519",
           "group_id": 29,
           "group_hex": "0x001d",
@@ -326,12 +358,48 @@
       "grease_body_hex": "00"
     },
     {
-      "id": 17513,
-      "id_hex": "0x4469",
-      "name": "application_settings",
+      "id": 17613,
+      "id_hex": "0x44cd",
+      "name": "application_settings_new",
       "raw_len": 5,
       "alps": [
         "h2"
+      ]
+    },
+    {
+      "id": 51764,
+      "id_hex": "0xca34",
+      "name": "trust_anchors",
+      "raw_len": 186,
+      "trust_anchor_ids": [
+        "82df130201",
+        "82df130206",
+        "82df13020d",
+        "82df13020e",
+        "82df13020f",
+        "82df130212",
+        "82df130213",
+        "82df130214",
+        "839a648c9b2d0107",
+        "839a648c9b2d0108",
+        "839a648c9b2d0109",
+        "839a648c9b2d010a",
+        "839a648c9b2d010b",
+        "839a648c9b2d010c",
+        "839a648c9b2d010d",
+        "839a648c9b2d0112",
+        "839a648c9b2d0113",
+        "d6790901",
+        "d6790904",
+        "d6790905",
+        "d6790906",
+        "d6790907",
+        "d6790908",
+        "d679090a",
+        "d679090b",
+        "d679090c",
+        "d679090d",
+        "d679090f"
       ]
     },
     {
@@ -358,19 +426,19 @@
     "0x0001/0x0001"
   ],
   "observed_ech_payload_lens": [
+    144,
     176,
-    208,
-    240
+    208
   ],
-  "ja3_sample0": "771,4865-4866-4867-49195-49199-49196-49200-52393-52392-49171-49172-156-157-47-53,11-5-65037-17513-16-0-27-45-10-13-51-35-18-43-23-65281,29-23-24,0",
-  "ja3_sample0_hash": "e820fd3bc966bd09e0d8e668c6576a91",
-  "ja3_sorted": "771,4865-4866-4867-49195-49199-49196-49200-52393-52392-49171-49172-156-157-47-53,0-5-10-11-13-16-18-23-27-35-43-45-51-17513-65037-65281,29-23-24,0",
-  "ja3_sorted_hash": "473f0e7c0b6a0f7b049072f4e683068b",
-  "ja4": "t13d1516h2_8daaf6152771_02713d6af862",
+  "ja3_sample0": "771,4865-4866-4867-49195-49199-49196-49200-52393-52392-49171-49172-156-157-47-53,45-16-10-35-11-65037-51-13-5-23-17613-43-51764-65281-0-18-27,4588-29-23-24,0",
+  "ja3_sample0_hash": "25ae44a7f84f6c82f71a7c46f79877fe",
+  "ja3_sorted": "771,4865-4866-4867-49195-49199-49196-49200-52393-52392-49171-49172-156-157-47-53,0-5-10-11-13-16-18-23-27-35-43-45-51-17613-51764-65037-65281,4588-29-23-24,0",
+  "ja3_sorted_hash": "bd4930bd9b000ee684830e44bab76fdf",
+  "ja4": "t13d1517h2_8daaf6152771_cb7bf5808d99",
   "utls": {
     "strict_ok": true,
     "blunt_ok": true,
-    "parsed_extension_count": 18
+    "parsed_extension_count": 19
   },
-  "fingerprint_hash": "a2f0e3bf13addcd568908972bc25c0e4d6d072408044e0a73b42e56f3fe650f4"
+  "fingerprint_hash": "98b67d28be14b8920c0585067b29a89a9419062b93c78f0e9cd13dfd2276cc1b"
 }

@@ -3,7 +3,7 @@
   "meta": {
     "target": "safari-macos",
     "browser": "safari",
-    "browser_version": "27.2 (macOS 26.7.2)",
+    "browser_version": "27.2 (macOS 26.7.3)",
     "os": "macos",
     "arch": "arm64",
     "transport": "tcp"

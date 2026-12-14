@@ -10,13 +10,23 @@ FP_CAPTURE="$1"
 OUT_DIR="$2"
 TARGETS_CSV="${3:-firefox-android,chrome-android,edge-android,opera-android}"
 
-SNI_HOST="${FP_ANDROID_SNI_HOST:-fp-capture.10.0.2.2.sslip.io}"
-EXPECTED_SNI_IP="${FP_ANDROID_SNI_IP:-10.0.2.2}"
+USE_REVERSE="${FP_ANDROID_USE_REVERSE:-0}"
+if [[ "$USE_REVERSE" == "1" ]]; then
+  SNI_HOST="${FP_ANDROID_SNI_HOST:-fp-capture.127.0.0.1.sslip.io}"
+  EXPECTED_SNI_IP="${FP_ANDROID_SNI_IP:-127.0.0.1}"
+else
+  SNI_HOST="${FP_ANDROID_SNI_HOST:-fp-capture.10.0.2.2.sslip.io}"
+  EXPECTED_SNI_IP="${FP_ANDROID_SNI_IP:-10.0.2.2}"
+fi
 SAMPLES=5
 WORK_DIR="$(mktemp -d)"
 SERVER_PID=""
+REVERSE_PORT=""
 
 cleanup() {
+  if [[ -n "$REVERSE_PORT" ]]; then
+    adb reverse --remove "tcp:${REVERSE_PORT}" >/dev/null 2>&1 || true
+  fi
   if [[ -n "$SERVER_PID" ]] && kill -0 "$SERVER_PID" 2>/dev/null; then
     kill "$SERVER_PID" 2>/dev/null || true
     wait "$SERVER_PID" 2>/dev/null || true
@@ -599,6 +609,11 @@ PY
     return 1
   }
 
+  if [[ "$USE_REVERSE" == "1" ]]; then
+    adb reverse "tcp:${port}" "tcp:${port}"
+    REVERSE_PORT="$port"
+  fi
+
   adb logcat -c || true
   for i in $(seq 1 8); do
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then
@@ -646,19 +661,38 @@ capture_edge_android() {
   local target_out="$OUT_DIR/$target"
   mkdir -p "$target_out"
 
+  local capture_timeout="${FP_ANDROID_CAPTURE_TIMEOUT:-240s}"
+  local wait_scale="${FP_ANDROID_WAIT_SCALE:-1}"
   local edge_apk="$WORK_DIR/edge.apk"
   local installed=0
-  echo "[$target] Attempting standalone Edge APK download from APKPure..."
-  if curl -fsSL --connect-timeout 20 --max-time 240 --retry 2 -A "Mozilla/5.0" -o "$edge_apk" "https://d.apkpure.com/b/APK/com.microsoft.emmx?version=latest" && \
-     python3 -c 'import zipfile,sys; zipfile.ZipFile(sys.argv[1]).namelist()' "$edge_apk" >/dev/null 2>&1; then
-    echo "[$target] Installing standalone APKPure Edge APK via adb install..."
-    if run_with_timeout 240 adb install -r -g "$edge_apk" 2>&1; then
+  if [[ "${FP_ANDROID_USE_EXISTING:-0}" == "1" ]] && adb shell pm path com.microsoft.emmx >/dev/null 2>&1; then
+    echo "[$target] Using already-installed com.microsoft.emmx on device"
+    installed=1
+  fi
+  if [[ "$installed" -ne 1 && -n "${FP_EDGE_APK_URL:-}" ]]; then
+    echo "[$target] Downloading Edge APK from FP_EDGE_APK_URL..."
+    if curl -fsSL --connect-timeout 20 --max-time 240 --retry 2 -A "Mozilla/5.0" -o "$edge_apk" "$FP_EDGE_APK_URL" && \
+       python3 -c 'import zipfile,sys; zipfile.ZipFile(sys.argv[1]).namelist()' "$edge_apk" >/dev/null 2>&1 && \
+       run_with_timeout 240 adb install -r -g "$edge_apk" 2>&1; then
       installed=1
     else
-      echo "[$target] APKPure Edge adb install failed, falling back to Aptoide..." >&2
+      echo "[$target] FP_EDGE_APK_URL download/install failed, falling back to APKPure/Aptoide..." >&2
     fi
-  else
-    echo "[$target] APKPure Edge download unavailable, falling back to Aptoide..." >&2
+  fi
+
+  if [[ "$installed" -ne 1 ]]; then
+    echo "[$target] Attempting standalone Edge APK download from APKPure..."
+    if curl -fsSL --connect-timeout 20 --max-time 240 --retry 2 -A "Mozilla/5.0" -o "$edge_apk" "https://d.apkpure.com/b/APK/com.microsoft.emmx?version=latest" && \
+       python3 -c 'import zipfile,sys; zipfile.ZipFile(sys.argv[1]).namelist()' "$edge_apk" >/dev/null 2>&1; then
+      echo "[$target] Installing standalone APKPure Edge APK via adb install..."
+      if run_with_timeout 240 adb install -r -g "$edge_apk" 2>&1; then
+        installed=1
+      else
+        echo "[$target] APKPure Edge adb install failed, falling back to Aptoide..." >&2
+      fi
+    else
+      echo "[$target] APKPure Edge download unavailable, falling back to Aptoide..." >&2
+    fi
   fi
 
   if [[ "$installed" -ne 1 ]]; then
@@ -681,9 +715,11 @@ capture_edge_android() {
   edge_arch="$(detect_pkg_arch com.microsoft.emmx)"
   echo "[$target] Installed com.microsoft.emmx version=$edge_ver arch=$edge_arch"
 
-  adb shell 'echo "_ --disable-fre --no-first-run --disable-quic --no-default-browser-check" > /data/local/tmp/chrome-command-line'
-  adb shell 'echo "_ --disable-fre --no-first-run --disable-quic --no-default-browser-check" > /data/local/tmp/edge-command-line'
-  adb shell am set-debug-app --persistent com.microsoft.emmx || true
+  if [[ "${FP_ANDROID_USE_EXISTING:-0}" != "1" ]]; then
+    adb shell 'echo "_ --disable-fre --no-first-run --disable-quic --no-default-browser-check" > /data/local/tmp/chrome-command-line'
+    adb shell 'echo "_ --disable-fre --no-first-run --disable-quic --no-default-browser-check" > /data/local/tmp/edge-command-line'
+    adb shell am set-debug-app --persistent com.microsoft.emmx || true
+  fi
 
   local view_component=""
   view_component="$(resolve_view_activity com.microsoft.emmx || true)"
@@ -700,7 +736,7 @@ capture_edge_android() {
     -ready-file "$ready_file" \
     -expected-sni "$SNI_HOST" \
     -samples "$SAMPLES" \
-    -timeout 240s \
+    -timeout "$capture_timeout" \
     -artifact-dir "$target_out" &
   SERVER_PID=$!
 
@@ -713,6 +749,11 @@ capture_edge_android() {
     return 1
   }
 
+  if [[ "$USE_REVERSE" == "1" ]]; then
+    adb reverse "tcp:${port}" "tcp:${port}"
+    REVERSE_PORT="$port"
+  fi
+
   adb logcat -c || true
   for i in $(seq 1 8); do
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then
@@ -720,35 +761,39 @@ capture_edge_android() {
     fi
     echo "[$target] Opening sample-${i} in Edge"
     if [[ -n "$view_component" ]]; then
-      run_with_timeout 30 adb shell am start -a android.intent.action.VIEW \
+      run_with_timeout $((30 * wait_scale)) adb shell am start -a android.intent.action.VIEW \
         -n "$view_component" \
         -d "https://${SNI_HOST}:${port}/sample-${i}" || \
-        run_with_timeout 30 adb shell am start -a android.intent.action.VIEW \
+        run_with_timeout $((30 * wait_scale)) adb shell am start -a android.intent.action.VIEW \
           -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.microsoft.emmx || true
     else
-      run_with_timeout 30 adb shell am start -a android.intent.action.VIEW \
+      run_with_timeout $((30 * wait_scale)) adb shell am start -a android.intent.action.VIEW \
         -d "https://${SNI_HOST}:${port}/sample-${i}" -p com.microsoft.emmx || true
     fi
     if [[ "$i" -eq 1 ]]; then
-      wait_with_server_poll 25
+      wait_with_server_poll $((25 * wait_scale))
       if kill -0 "$SERVER_PID" 2>/dev/null; then
         try_dismiss_onboarding "$target"
-        wait_with_server_poll 15
+        wait_with_server_poll $((15 * wait_scale))
       fi
     else
-      wait_with_server_poll 8
+      wait_with_server_poll $((8 * wait_scale))
     fi
   done
 
   local rc=0
   wait "$SERVER_PID" || rc=$?
   SERVER_PID=""
+  if [[ -n "$REVERSE_PORT" ]]; then
+    adb reverse --remove "tcp:${REVERSE_PORT}" >/dev/null 2>&1 || true
+    REVERSE_PORT=""
+  fi
   if [[ $rc -ne 0 ]]; then
     dump_android_debug "$target" "com.microsoft.emmx"
-    adb shell am force-stop com.microsoft.emmx || true
+    [[ "${FP_ANDROID_USE_EXISTING:-0}" == "1" ]] || adb shell am force-stop com.microsoft.emmx || true
     return $rc
   fi
-  adb shell am force-stop com.microsoft.emmx || true
+  [[ "${FP_ANDROID_USE_EXISTING:-0}" == "1" ]] || adb shell am force-stop com.microsoft.emmx || true
   echo "[$target] Capture succeeded -> $target_out/canonical.json"
 }
 
@@ -841,6 +886,11 @@ PY
     SERVER_PID=""
     return 1
   }
+
+  if [[ "$USE_REVERSE" == "1" ]]; then
+    adb reverse "tcp:${port}" "tcp:${port}"
+    REVERSE_PORT="$port"
+  fi
 
   adb logcat -c || true
   for i in $(seq 1 8); do

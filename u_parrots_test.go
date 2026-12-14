@@ -58,6 +58,7 @@ func fingerprintsWithHybridClassicalKeyShareReuse() []ClientHelloID {
 	return []ClientHelloID{
 		HelloFirefox_148,
 		HelloFirefox_157,
+		HelloFirefox_162,
 	}
 }
 

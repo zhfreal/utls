@@ -11,20 +11,23 @@ import (
 )
 
 func TestModernBrowserAutoDefaults(t *testing.T) {
-	if HelloFirefox_Auto != HelloFirefox_157 {
-		t.Fatalf("HelloFirefox_Auto = %s, want %s", HelloFirefox_Auto.Str(), HelloFirefox_157.Str())
+	if HelloFirefox_Auto != HelloFirefox_162 {
+		t.Fatalf("HelloFirefox_Auto = %s, want %s", HelloFirefox_Auto.Str(), HelloFirefox_162.Str())
 	}
-	if HelloChrome_Auto != HelloChrome_155 {
-		t.Fatalf("HelloChrome_Auto = %s, want %s", HelloChrome_Auto.Str(), HelloChrome_155.Str())
+	if HelloChrome_Auto != HelloChrome_158 {
+		t.Fatalf("HelloChrome_Auto = %s, want %s", HelloChrome_Auto.Str(), HelloChrome_158.Str())
 	}
 	if HelloEdge_Auto != HelloEdge_158 {
 		t.Fatalf("HelloEdge_Auto = %s, want %s", HelloEdge_Auto.Str(), HelloEdge_158.Str())
 	}
-	if HelloIOS_Auto != HelloIOS_26_3 {
-		t.Fatalf("HelloIOS_Auto = %s, want %s", HelloIOS_Auto.Str(), HelloIOS_26_3.Str())
+	if HelloOpera_Auto != HelloOpera_142 {
+		t.Fatalf("HelloOpera_Auto = %s, want %s", HelloOpera_Auto.Str(), HelloOpera_142.Str())
 	}
-	if HelloSafari_Auto != HelloSafari_26_3 {
-		t.Fatalf("HelloSafari_Auto = %s, want %s", HelloSafari_Auto.Str(), HelloSafari_26_3.Str())
+	if HelloIOS_Auto != HelloIOS_26_5 {
+		t.Fatalf("HelloIOS_Auto = %s, want %s", HelloIOS_Auto.Str(), HelloIOS_26_5.Str())
+	}
+	if HelloSafari_Auto != HelloSafari_27_2 {
+		t.Fatalf("HelloSafari_Auto = %s, want %s", HelloSafari_Auto.Str(), HelloSafari_27_2.Str())
 	}
 }
 

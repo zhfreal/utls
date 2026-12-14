@@ -225,8 +225,8 @@ func opera136CompareWire(t *testing.T, want, got opera136WireHello) {
 }
 
 func TestOpera136CapturedClientHello(t *testing.T) {
-	if HelloOpera_Auto != HelloOpera_136 {
-		t.Fatalf("HelloOpera_Auto = %s, want %s", HelloOpera_Auto.Str(), HelloOpera_136.Str())
+	if HelloOpera_Auto != HelloOpera_142 {
+		t.Fatalf("HelloOpera_Auto = %s, want %s", HelloOpera_Auto.Str(), HelloOpera_142.Str())
 	}
 	want, _, captured := opera136ParseWire(t, opera136Fixture(t))
 	client := opera136Build(t, HelloOpera_136, opera136FixtureServerName(t, captured), nil)

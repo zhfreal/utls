@@ -3,7 +3,7 @@
   "meta": {
     "target": "firefox-android",
     "browser": "firefox-android",
-    "browser_version": "161.0",
+    "browser_version": "162.0",
     "os": "android",
     "arch": "x86_64",
     "transport": "tcp"
