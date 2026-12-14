@@ -64,11 +64,11 @@ try {
     } else {
         try {
             $html = (Invoke-WebRequest -Uri "https://browser.360.cn/" -UseBasicParsing -TimeoutSec 20).Content
-            $matches = [regex]::Matches($html, 'https?://[^"''\s<>]+360se[0-9.]+\.exe')
+            $matches = [regex]::Matches($html, 'https?://[^"''\s<>]+360se([0-9.]+)\.exe')
             if ($matches.Count -gt 0) {
-                $best = $matches | ForEach-Object { $_.Value } | Sort-Object -Unique | Select-Object -Last 1
+                $best = $matches | Sort-Object { [version]$_.Groups[1].Value } | Select-Object -Last 1
                 if ($best) {
-                    $installerUrl = $best -replace '^http://', 'https://'
+                    $installerUrl = $best.Value -replace '^http://', 'https://'
                 }
             }
         } catch {

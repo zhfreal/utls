@@ -165,6 +165,11 @@ for node in root.iter("node"):
     text = (node.attrib.get("text") or "").strip()
     desc = (node.attrib.get("content-desc") or "").strip()
     rid = (node.attrib.get("resource-id") or "").strip()
+    # Skip non-button titles/messages like "Allow X to access all device logs?"
+    if any(skip in rid.lower() for skip in ("title", "message", "body", "desc", "header")):
+        continue
+    if len(text) > 32:
+        continue
     label = f"{text} {desc} {rid}".strip()
     if not pat.search(label):
         continue
@@ -176,8 +181,6 @@ for node in root.iter("node"):
             if clickable_bounds:
                 break
         cur = parent.get(cur)
-    if not clickable_bounds:
-        clickable_bounds = parse_bounds(node.attrib.get("bounds"))
     if clickable_bounds:
         matches.append((clickable_bounds[0], clickable_bounds[1], text or desc or rid))
 
@@ -1103,9 +1106,16 @@ capture_generic_android_browser() {
   echo "[$target] Capture succeeded -> $target_out/canonical.json"
 }
 
+is_pkg_installed() {
+  local pkg="$1"
+  local ver
+  ver="$(adb shell dumpsys package "$pkg" 2>/dev/null | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r[:space:]' || true)"
+  [[ -n "$ver" ]]
+}
+
 capture_brave_android() {
   local apk_url="${FP_BRAVE_APK_URL:-}"
-  if [[ -z "$apk_url" && "${FP_ANDROID_USE_EXISTING:-0}" != "1" ]]; then
+  if [[ -z "$apk_url" ]] && ! ([[ "${FP_ANDROID_USE_EXISTING:-0}" == "1" ]] && is_pkg_installed com.brave.browser); then
     apk_url="$(python3 - "$EMULATOR_ABIS" <<'PY'
 import json, os, sys, urllib.request
 
@@ -1147,15 +1157,41 @@ PY
 
 capture_vivaldi_android() {
   local apk_url="${FP_VIVALDI_APK_URL:-}"
-  if [[ -z "$apk_url" && "${FP_ANDROID_USE_EXISTING:-0}" != "1" ]]; then
-    apk_url="$(resolve_aptoide_apk_url com.vivaldi.browser)" || return 1
+  if [[ -z "$apk_url" ]] && ! ([[ "${FP_ANDROID_USE_EXISTING:-0}" == "1" ]] && is_pkg_installed com.vivaldi.browser); then
+    apk_url="$(python3 - "$EMULATOR_ABIS" <<'PY'
+import re, sys, urllib.request
+
+emu_abis = [a.strip() for a in sys.argv[1].split(",") if a.strip()]
+req = urllib.request.Request("https://vivaldi.com/download/", headers={"User-Agent": "Mozilla/5.0"})
+html = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "ignore")
+
+prefs = []
+if "x86_64" in emu_abis:
+    prefs.append("_x86-64.apk")
+if "arm64-v8a" in emu_abis:
+    prefs.append("_arm64-v8a.apk")
+if "armeabi-v7a" in emu_abis or "armeabi" in emu_abis:
+    prefs.append("_armeabi-v7a.apk")
+if not prefs:
+    prefs = ["_x86-64.apk", "_arm64-v8a.apk"]
+
+for suf in prefs:
+    urls = sorted(set(re.findall(rf'https://downloads\.vivaldi\.com/stable/Vivaldi\.[^"\'<> ]+{re.escape(suf)}', html)))
+    if urls:
+        print(urls[-1])
+        sys.exit(0)
+
+sys.stderr.write(f"Could not find Vivaldi Android APK matching {emu_abis}\n")
+sys.exit(1)
+PY
+)" || return 1
   fi
   capture_generic_android_browser "vivaldi-android" "vivaldi-android" "com.vivaldi.browser" "$apk_url" "chrome-command-line"
 }
 
 capture_samsung_android() {
   local apk_url="${FP_SAMSUNG_APK_URL:-}"
-  if [[ -z "$apk_url" && "${FP_ANDROID_USE_EXISTING:-0}" != "1" ]]; then
+  if [[ -z "$apk_url" ]] && ! ([[ "${FP_ANDROID_USE_EXISTING:-0}" == "1" ]] && is_pkg_installed com.sec.android.app.sbrowser); then
     apk_url="$(resolve_aptoide_apk_url com.sec.android.app.sbrowser)" || return 1
   fi
   capture_generic_android_browser "samsung-android" "samsung-android" "com.sec.android.app.sbrowser" "$apk_url" ""
@@ -1163,7 +1199,7 @@ capture_samsung_android() {
 
 capture_yandex_android() {
   local apk_url="${FP_YANDEX_APK_URL:-}"
-  if [[ -z "$apk_url" && "${FP_ANDROID_USE_EXISTING:-0}" != "1" ]]; then
+  if [[ -z "$apk_url" ]] && ! ([[ "${FP_ANDROID_USE_EXISTING:-0}" == "1" ]] && is_pkg_installed com.yandex.browser); then
     apk_url="$(python3 - <<'PY'
 import re, urllib.request
 fallback = "https://download.cdn.yandex.net/browser-mobile-distrib/browser-26.03.06.0072.apk"
@@ -1185,7 +1221,7 @@ PY
 
 capture_360_android() {
   local apk_url="${FP_360_APK_URL:-}"
-  if [[ -z "$apk_url" && "${FP_ANDROID_USE_EXISTING:-0}" != "1" ]]; then
+  if [[ -z "$apk_url" ]] && ! ([[ "${FP_ANDROID_USE_EXISTING:-0}" == "1" ]] && is_pkg_installed com.qihoo.browser); then
     apk_url="$(python3 - <<'PY'
 import re, urllib.request
 fallback = "https://msedl.360safe.com/360mse/v32/360mse_17104510.apk"
