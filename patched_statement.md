@@ -3,6 +3,7 @@
 **Current Codebase:** `zhfreal/utls` (`main-patched`, Tag: `v1.9.0-patch15` / `v1.9.0+patch15`)  
 **Original Upstream Baseline:** `MetaCubeX/utls` (Branch `v1.9.0-mod-meta`, Commit `89a07ad380e263f7c3b406a3f7beb2a70dea263c`, Tag: `v1.9.0-alpha.1`)  
 **Repository Location:** `./utls-mine` (symlinked to `/home/robin/Source/clash/clash.meta/utls-mine`)  
+**Minimum Go Version:** Go 1.24 (`go 1.24.0` in `go.mod`; CI verified across Go 1.24–1.27)  
 **Status:** Production-Ready, Race-Verified (`go test -race ./...` passing 100%)
 
 ---
@@ -125,3 +126,4 @@ The modifications against the original upstream codebase are organized into two 
 | `u_prng.go` / `u_roller.go` | **Modified** | **Concurrency & Leak Fix** | `randMutex` protecting `math/rand.Rand`, `FlipWeightedCoin` `NaN`/`<=0`/`>=1` fast paths, `uint64` span in `Range`, `Roller.Dial` nil/empty/timeout guards, `_ = client.Close()` on failed handshake, value-copied `WorkingHelloID`, and named timeout constants. |
 | `u_quic.go` / `quic.go` / `u_tls_extensions.go` | **Modified** | **Bugfix** | Nil `ClientSessionCache` and `SessionTicketsDisabled` guards, `UQUICConn.Close` nil guards & buffer clearing, QUIC transport parameter propagation, and GREASE seed bounds check. |
 | `jls.go` / `tls.go` / `handshake_test.go` | **Modified** | **Perf & Quality** | 64-attempt/nil-RNG bound and `clear(b)` in `jlsBuildFakeRandom`, stack buffers and hash reuse in `jls.go`, pointer receiver on `timeoutError` in `tls.go`, and race fix in `handshake_test.go`. |
+| `go.mod` / `go.sum` / `README.md` / `.github/workflows/go.yml` | **Modified** | **Toolchain & CI** | Raised minimum Go toolchain to `go 1.24.0` (from `go 1.20`), added `github.com/cloudflare/circl v1.6.4`, upgraded `golang.org/x/crypto v0.45.0` & `golang.org/x/sys v0.38.0`, updated `README.md` minimum Go version to Go 1.24, and updated `go.yml` CI matrix to Go `1.24`–`1.27`. |
