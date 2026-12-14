@@ -77,7 +77,7 @@ func TestUTLSHandshakeClientParrotGolang(t *testing.T) {
 }
 
 func TestUTLSHandshakeClientParrotChrome_70(t *testing.T) {
-	hello := &helloID{HelloChrome_70}
+	hello := &helloSpec{name: "Chrome-70", spec: testLegacyChrome70Spec()}
 
 	testUTLSHandshakeClientTLS13_AES_128_GCM_SHA256(t, hello)
 	testUTLSHandshakeClientTLS13_AES_256_GCM_SHA384(t, hello)
@@ -97,7 +97,7 @@ func TestUTLSHandshakeClientParrotChrome_70(t *testing.T) {
 }
 
 func TestUTLSHandshakeClientParrotChrome_58(t *testing.T) {
-	hello := &helloID{HelloChrome_58}
+	hello := &helloSpec{name: "Chrome-58", spec: testLegacyChrome58Spec()}
 	// TODO: EC tests below are disabled because latest version of reference OpenSSL doesn't support p256 nor p384
 	// nor X25519 and I can't find configuration flag to enable it. Therefore I can't record replays.
 
@@ -116,7 +116,7 @@ func TestUTLSHandshakeClientParrotChrome_58(t *testing.T) {
 }
 
 func TestUTLSHandshakeClientParrotFirefox_63(t *testing.T) {
-	hello := &helloID{HelloFirefox_63}
+	hello := &helloSpec{name: "Firefox-63", spec: testLegacyFirefox63Spec()}
 
 	testUTLSHandshakeClientTLS13_AES_128_GCM_SHA256(t, hello)
 	testUTLSHandshakeClientTLS13_AES_256_GCM_SHA384(t, hello)
@@ -139,7 +139,7 @@ func TestUTLSHandshakeClientParrotFirefox_63(t *testing.T) {
 }
 
 func TestUTLSHandshakeClientParrotFirefox_55(t *testing.T) {
-	hello := &helloID{HelloFirefox_55}
+	hello := &helloSpec{name: "Firefox-55", spec: testLegacyFirefox55Spec()}
 
 	testUTLSHandshakeClientECDHE_ECDSA_AES128_GCM_SHA256(t, hello)
 	testUTLSHandshakeClientECDHE_RSA_AES128_GCM_SHA256(t, hello)
@@ -158,7 +158,7 @@ func TestUTLSHandshakeClientParrotFirefox_55(t *testing.T) {
 }
 
 func TestUTLSHandshakeClientParrotChrome_58_setclienthello(t *testing.T) {
-	hello := &helloID{HelloChrome_58}
+	hello := &helloSpec{name: "Chrome-58", spec: testLegacyChrome58Spec()}
 	config := getUTLSTestConfig()
 
 	opensslCipherName := "ECDHE-RSA-AES128-GCM-SHA256"
@@ -175,7 +175,7 @@ func TestUTLSHandshakeClientParrotChrome_58_setclienthello(t *testing.T) {
 // chrome 70 is used, due to only specifying X25519 in keyshare, but being able to generate P-256 curve too
 // openssl server, configured to use P-256, will send HelloRetryRequest
 func TestUTLSHelloRetryRequest(t *testing.T) {
-	hello := &helloID{HelloChrome_70}
+	hello := &helloSpec{name: "Chrome-70", spec: testLegacyChrome70Spec()}
 	config := testConfig.Clone()
 	config.CurvePreferences = []CurveID{X25519, CurveP256}
 
@@ -189,7 +189,7 @@ func TestUTLSHelloRetryRequest(t *testing.T) {
 }
 
 func TestUTLSRemoveSNIExtension(t *testing.T) {
-	hello := &helloID{HelloChrome_70}
+	hello := &helloSpec{name: "Chrome-70", spec: testLegacyChrome70Spec()}
 
 	config := getUTLSTestConfig()
 
@@ -204,7 +204,7 @@ func TestUTLSRemoveSNIExtension(t *testing.T) {
 }
 
 func TestUTLSServerNameIP(t *testing.T) {
-	hello := &helloID{HelloChrome_70}
+	hello := &helloSpec{name: "Chrome-70", spec: testLegacyChrome70Spec()}
 
 	config := getUTLSTestConfig()
 	config.ServerName = "1.1.1.1"
@@ -220,7 +220,7 @@ func TestUTLSServerNameIP(t *testing.T) {
 }
 
 func TestUTLSEmptyServerName(t *testing.T) {
-	hello := &helloID{HelloChrome_70}
+	hello := &helloSpec{name: "Chrome-70", spec: testLegacyChrome70Spec()}
 
 	config := getUTLSTestConfig()
 	config.ServerName = ""

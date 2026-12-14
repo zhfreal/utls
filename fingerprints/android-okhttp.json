@@ -1,0 +1,294 @@
+{
+  "schema_version": 1,
+  "meta": {
+    "target": "android-okhttp",
+    "browser": "android-okhttp",
+    "browser_version": "Android 15 (API 35) / OkHttp 4.12.0",
+    "os": "android",
+    "arch": "x86_64",
+    "transport": "tcp"
+  },
+  "sample_count": 5,
+  "record_version": {
+    "id": 769,
+    "id_hex": "0x0301",
+    "name": "TLS1.0"
+  },
+  "handshake_version": {
+    "id": 771,
+    "id_hex": "0x0303",
+    "name": "TLS1.2"
+  },
+  "session_id_len": 32,
+  "cipher_suites": [
+    {
+      "id": 4865,
+      "id_hex": "0x1301",
+      "name": "TLS_AES_128_GCM_SHA256"
+    },
+    {
+      "id": 4866,
+      "id_hex": "0x1302",
+      "name": "TLS_AES_256_GCM_SHA384"
+    },
+    {
+      "id": 4867,
+      "id_hex": "0x1303",
+      "name": "TLS_CHACHA20_POLY1305_SHA256"
+    },
+    {
+      "id": 49195,
+      "id_hex": "0xc02b",
+      "name": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256"
+    },
+    {
+      "id": 49196,
+      "id_hex": "0xc02c",
+      "name": "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384"
+    },
+    {
+      "id": 52393,
+      "id_hex": "0xcca9",
+      "name": "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256"
+    },
+    {
+      "id": 49199,
+      "id_hex": "0xc02f",
+      "name": "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
+    },
+    {
+      "id": 49200,
+      "id_hex": "0xc030",
+      "name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+    },
+    {
+      "id": 52392,
+      "id_hex": "0xcca8",
+      "name": "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256"
+    },
+    {
+      "id": 49171,
+      "id_hex": "0xc013",
+      "name": "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA"
+    },
+    {
+      "id": 49172,
+      "id_hex": "0xc014",
+      "name": "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA"
+    },
+    {
+      "id": 156,
+      "id_hex": "0x009c",
+      "name": "TLS_RSA_WITH_AES_128_GCM_SHA256"
+    },
+    {
+      "id": 157,
+      "id_hex": "0x009d",
+      "name": "TLS_RSA_WITH_AES_256_GCM_SHA384"
+    },
+    {
+      "id": 47,
+      "id_hex": "0x002f",
+      "name": "TLS_RSA_WITH_AES_128_CBC_SHA"
+    },
+    {
+      "id": 53,
+      "id_hex": "0x0035",
+      "name": "TLS_RSA_WITH_AES_256_CBC_SHA"
+    }
+  ],
+  "compression_methods": "AA==",
+  "extension_order_shuffled": false,
+  "grease": {
+    "cipher_suite": false,
+    "extension_count": 0,
+    "supported_group": false,
+    "supported_version": false,
+    "key_share": false,
+    "signature_scheme": false
+  },
+  "canonical_extensions": [
+    {
+      "id": 0,
+      "id_hex": "0x0000",
+      "name": "server_name",
+      "raw_len": 0,
+      "sni_present": true
+    },
+    {
+      "id": 23,
+      "id_hex": "0x0017",
+      "name": "extended_master_secret",
+      "raw_len": 0
+    },
+    {
+      "id": 65281,
+      "id_hex": "0xff01",
+      "name": "renegotiation_info",
+      "raw_len": 1,
+      "renegotiation_info_hex": "00"
+    },
+    {
+      "id": 10,
+      "id_hex": "0x000a",
+      "name": "supported_groups",
+      "raw_len": 8,
+      "supported_groups": [
+        {
+          "id": 29,
+          "id_hex": "0x001d",
+          "name": "x25519"
+        },
+        {
+          "id": 23,
+          "id_hex": "0x0017",
+          "name": "secp256r1"
+        },
+        {
+          "id": 24,
+          "id_hex": "0x0018",
+          "name": "secp384r1"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "id_hex": "0x000b",
+      "name": "ec_point_formats",
+      "raw_len": 2,
+      "ec_point_formats": "AA=="
+    },
+    {
+      "id": 35,
+      "id_hex": "0x0023",
+      "name": "session_ticket",
+      "raw_len": 0
+    },
+    {
+      "id": 16,
+      "id_hex": "0x0010",
+      "name": "application_layer_protocol_negotiation",
+      "raw_len": 14,
+      "alpn": [
+        "h2",
+        "http/1.1"
+      ]
+    },
+    {
+      "id": 5,
+      "id_hex": "0x0005",
+      "name": "status_request",
+      "raw_len": 5,
+      "status_request_hex": "0100000000"
+    },
+    {
+      "id": 13,
+      "id_hex": "0x000d",
+      "name": "signature_algorithms",
+      "raw_len": 20,
+      "signature_algorithms": [
+        {
+          "id": 1027,
+          "id_hex": "0x0403",
+          "name": "ecdsa_secp256r1_sha256"
+        },
+        {
+          "id": 2052,
+          "id_hex": "0x0804",
+          "name": "rsa_pss_rsae_sha256"
+        },
+        {
+          "id": 1025,
+          "id_hex": "0x0401",
+          "name": "rsa_pkcs1_sha256"
+        },
+        {
+          "id": 1283,
+          "id_hex": "0x0503",
+          "name": "ecdsa_secp384r1_sha384"
+        },
+        {
+          "id": 2053,
+          "id_hex": "0x0805",
+          "name": "rsa_pss_rsae_sha384"
+        },
+        {
+          "id": 1281,
+          "id_hex": "0x0501",
+          "name": "rsa_pkcs1_sha384"
+        },
+        {
+          "id": 2054,
+          "id_hex": "0x0806",
+          "name": "rsa_pss_rsae_sha512"
+        },
+        {
+          "id": 1537,
+          "id_hex": "0x0601",
+          "name": "rsa_pkcs1_sha512"
+        },
+        {
+          "id": 513,
+          "id_hex": "0x0201",
+          "name": "rsa_pkcs1_sha1"
+        }
+      ]
+    },
+    {
+      "id": 51,
+      "id_hex": "0x0033",
+      "name": "key_share",
+      "raw_len": 0,
+      "key_shares": [
+        {
+          "group": "x25519",
+          "group_id": 29,
+          "group_hex": "0x001d",
+          "key_len": 32
+        }
+      ]
+    },
+    {
+      "id": 45,
+      "id_hex": "0x002d",
+      "name": "psk_key_exchange_modes",
+      "raw_len": 2,
+      "psk_modes": "AQ=="
+    },
+    {
+      "id": 43,
+      "id_hex": "0x002b",
+      "name": "supported_versions",
+      "raw_len": 5,
+      "supported_versions": [
+        {
+          "id": 772,
+          "id_hex": "0x0304",
+          "name": "TLS1.3"
+        },
+        {
+          "id": 771,
+          "id_hex": "0x0303",
+          "name": "TLS1.2"
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "id_hex": "0x0015",
+      "name": "padding",
+      "raw_len": 0
+    }
+  ],
+  "ja3_sample0": "771,4865-4866-4867-49195-49196-52393-49199-49200-52392-49171-49172-156-157-47-53,0-23-65281-10-11-35-16-5-13-51-45-43-21,29-23-24,0",
+  "ja3_sample0_hash": "f79b6bad2ad0641e1921aef10262856b",
+  "ja3_sorted": "771,4865-4866-4867-49195-49196-52393-49199-49200-52392-49171-49172-156-157-47-53,0-5-10-11-13-16-21-23-35-43-45-51-65281,29-23-24,0",
+  "ja3_sorted_hash": "b6c462146270c94ed8e339bcf4fff25f",
+  "ja4": "t13d1513h2_8daaf6152771_eca864cca44a",
+  "utls": {
+    "strict_ok": true,
+    "blunt_ok": true,
+    "parsed_extension_count": 13
+  },
+  "fingerprint_hash": "c4b18ba883d6fd057dce9cd17bfbd86e39411e07fbc04e7b5d65224221015a48"
+}

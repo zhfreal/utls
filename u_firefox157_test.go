@@ -29,6 +29,27 @@ func TestModernBrowserAutoDefaults(t *testing.T) {
 	if HelloSafari_Auto != HelloSafari_27_2 {
 		t.Fatalf("HelloSafari_Auto = %s, want %s", HelloSafari_Auto.Str(), HelloSafari_27_2.Str())
 	}
+	if HelloAndroid_Auto != HelloAndroid_15_OkHttp {
+		t.Fatalf("HelloAndroid_Auto = %s, want %s", HelloAndroid_Auto.Str(), HelloAndroid_15_OkHttp.Str())
+	}
+	if HelloBrave_Auto != HelloBrave_159 {
+		t.Fatalf("HelloBrave_Auto = %s, want %s", HelloBrave_Auto.Str(), HelloBrave_159.Str())
+	}
+	if HelloVivaldi_Auto != HelloVivaldi_8_3 {
+		t.Fatalf("HelloVivaldi_Auto = %s, want %s", HelloVivaldi_Auto.Str(), HelloVivaldi_8_3.Str())
+	}
+	if HelloYandex_Auto != HelloYandex_26_11 {
+		t.Fatalf("HelloYandex_Auto = %s, want %s", HelloYandex_Auto.Str(), HelloYandex_26_11.Str())
+	}
+	if HelloSamsung_Auto != HelloSamsung_31 {
+		t.Fatalf("HelloSamsung_Auto = %s, want %s", HelloSamsung_Auto.Str(), HelloSamsung_31.Str())
+	}
+	if Hello360_Auto != Hello360_16_3 {
+		t.Fatalf("Hello360_Auto = %s, want %s", Hello360_Auto.Str(), Hello360_16_3.Str())
+	}
+	if HelloQQ_Auto != HelloQQ_123 {
+		t.Fatalf("HelloQQ_Auto = %s, want %s", HelloQQ_Auto.Str(), HelloQQ_123.Str())
+	}
 }
 
 type firefoxParsedCH struct {

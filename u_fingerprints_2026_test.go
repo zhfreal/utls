@@ -87,6 +87,14 @@ func fp2026NormalizeExtension(t *testing.T, id uint16, body []byte, firefoxECH b
 			}
 			value = "0/kdf=1/aead=1/enc=32/payload=144,176,208,240"
 		}
+	case 0x0015: // padding: verify all-zero bytes (exact length depends on random ECH payload len)
+		for _, b := range body {
+			if b != 0 {
+				t.Fatalf("non-zero byte %#02x in padding extension", b)
+			}
+		}
+		value = "zeros"
+		r.take(len(r.b))
 	case 0xca34: // trust_anchors
 		ids := chrome155Reader{t, r.vector(2), "trust anchor IDs"}
 		for len(ids.b) > 0 {
@@ -243,6 +251,76 @@ func TestCapturedFingerprints2026Parity(t *testing.T) {
 			shuffled:     false,
 			trustAnchors: false,
 		},
+		{
+			name:         "brave-linux-159",
+			fixture:      "testdata/brave159_linux_clienthello.hex",
+			id:           HelloBrave_159,
+			shuffled:     true,
+			trustAnchors: false,
+		},
+		{
+			name:         "brave-android-159",
+			fixture:      "testdata/brave159_android_clienthello.hex",
+			id:           HelloBrave_159,
+			shuffled:     true,
+			trustAnchors: false,
+		},
+		{
+			name:         "vivaldi-linux-8.3",
+			fixture:      "testdata/vivaldi8_3_linux_clienthello.hex",
+			id:           HelloVivaldi_8_3,
+			shuffled:     true,
+			trustAnchors: true,
+		},
+		{
+			name:         "vivaldi-android-8.3",
+			fixture:      "testdata/vivaldi8_3_android_clienthello.hex",
+			id:           HelloVivaldi_8_3,
+			shuffled:     true,
+			trustAnchors: true,
+		},
+		{
+			name:         "yandex-linux-26.11",
+			fixture:      "testdata/yandex26_11_linux_clienthello.hex",
+			id:           HelloYandex_26_11,
+			shuffled:     true,
+			trustAnchors: true,
+		},
+		{
+			name:         "yandex-android-26.3",
+			fixture:      "testdata/yandex26_3_android_clienthello.hex",
+			id:           HelloYandex_Android_26_3,
+			shuffled:     true,
+			trustAnchors: false,
+		},
+		{
+			name:         "samsung-android-31",
+			fixture:      "testdata/samsung31_android_clienthello.hex",
+			id:           HelloSamsung_31,
+			shuffled:     true,
+			trustAnchors: false,
+		},
+		{
+			name:         "360-windows-16.3",
+			fixture:      "testdata/360_16_3_windows_clienthello.hex",
+			id:           Hello360_16_3,
+			shuffled:     true,
+			trustAnchors: false,
+		},
+		{
+			name:         "qq-linux-123",
+			fixture:      "testdata/qq123_linux_clienthello.hex",
+			id:           HelloQQ_123,
+			shuffled:     true,
+			trustAnchors: false,
+		},
+		{
+			name:         "android15-okhttp",
+			fixture:      "testdata/android15_okhttp_clienthello.hex",
+			id:           HelloAndroid_15_OkHttp,
+			shuffled:     false,
+			trustAnchors: false,
+		},
 	}
 
 	for _, tc := range cases {
@@ -280,6 +358,12 @@ func TestCapturedFingerprints2026Parity(t *testing.T) {
 				t.Fatalf("BuildHandshakeState(%s): %v", tc.id.Str(), err)
 			}
 			got, gotOrder, gotRaw := fp2026ParseWire(t, presetClient.HandshakeState.Hello.Raw, tc.firefoxECH)
+			// For shuffled Chromium presets with BoringGREASEECH + BoringPaddingStyle (e.g. qq-linux-123),
+			// padding (0x0015) is emitted only when the random GREASE ECH payload keeps the ClientHello under 512 bytes.
+			if tc.shuffled {
+				delete(want.Extensions, 0x0015)
+				delete(got.Extensions, 0x0015)
+			}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("preset %s differs from capture %s:\n got: %+v\nwant: %+v", tc.id.Str(), tc.name, got, want)
 			}

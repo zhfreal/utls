@@ -35,15 +35,21 @@ func TestNewOnlineFingerprintPresets(t *testing.T) {
 		{"Android_15_OkHttp", HelloAndroid_15_OkHttp, true, true, false},
 		{"Android_Auto", HelloAndroid_Auto, true, true, false},
 		{"Brave_146", HelloBrave_146, true, true, true},
+		{"Brave_159", HelloBrave_159, true, true, true},
 		{"Brave_Auto", HelloBrave_Auto, true, true, true},
-		{"Opera_89", HelloOpera_89, true, true, true},
-		{"Opera_90", HelloOpera_90, true, true, true},
-		{"Opera_91", HelloOpera_91, true, true, true},
+		{"Vivaldi_8_3", HelloVivaldi_8_3, true, true, true},
+		{"Vivaldi_Auto", HelloVivaldi_Auto, true, true, true},
+		{"Yandex_26_11", HelloYandex_26_11, true, true, true},
+		{"Yandex_Android_26_3", HelloYandex_Android_26_3, true, true, true},
+		{"Yandex_Auto", HelloYandex_Auto, true, true, true},
+		{"Samsung_31", HelloSamsung_31, true, true, true},
+		{"Samsung_Auto", HelloSamsung_Auto, true, true, true},
 		{"Opera_136", HelloOpera_136, true, true, true},
 		{"Opera_142", HelloOpera_142, true, true, true},
 		{"Opera_Android_104", HelloOpera_Android_104, true, true, true},
 		{"Opera_Auto", HelloOpera_Auto, true, true, true},
 		{"360_122", Hello360_122, true, true, true},
+		{"360_16_3", Hello360_16_3, true, true, true},
 		{"360_Auto", Hello360_Auto, true, true, true},
 		{"QQ_123", HelloQQ_123, true, true, true},
 		{"QQ_Auto", HelloQQ_Auto, true, true, true},
@@ -188,7 +194,14 @@ func TestEdge158OmitsTrustAnchors(t *testing.T) {
 		return false
 	}
 
-	for _, id := range []ClientHelloID{HelloEdge_Auto, HelloEdge_158, HelloEdge_155, HelloOpera_Android_104} {
+	for _, id := range []ClientHelloID{
+		HelloEdge_Auto, HelloEdge_158, HelloEdge_155,
+		HelloOpera_Android_104,
+		HelloBrave_Auto, HelloBrave_159, HelloBrave_146,
+		HelloYandex_Android_26_3,
+		HelloSamsung_Auto, HelloSamsung_31,
+		Hello360_Auto, Hello360_16_3, HelloQQ_Auto, HelloQQ_123,
+	} {
 		uconn := UClient(&net.TCPConn{}, &Config{ServerName: "example.com"}, id)
 		if err := uconn.BuildHandshakeState(); err != nil {
 			t.Fatalf("BuildHandshakeState(%s): %v", id.Str(), err)
@@ -198,7 +211,12 @@ func TestEdge158OmitsTrustAnchors(t *testing.T) {
 		}
 	}
 
-	for _, id := range []ClientHelloID{HelloChrome_155, HelloChrome_158, HelloChrome_Auto, HelloOpera_142, HelloOpera_Auto} {
+	for _, id := range []ClientHelloID{
+		HelloChrome_155, HelloChrome_158, HelloChrome_Auto,
+		HelloOpera_142, HelloOpera_Auto,
+		HelloVivaldi_8_3, HelloVivaldi_Auto,
+		HelloYandex_26_11, HelloYandex_Auto,
+	} {
 		uconn := UClient(&net.TCPConn{}, &Config{ServerName: "example.com"}, id)
 		if err := uconn.BuildHandshakeState(); err != nil {
 			t.Fatalf("BuildHandshakeState(%s): %v", id.Str(), err)
@@ -215,6 +233,36 @@ func TestEdge158OmitsTrustAnchors(t *testing.T) {
 		}
 		if len(ta.TrustAnchorIDs) != 28 {
 			t.Fatalf("%s TrustAnchorIDs len = %d, want 28", id.Str(), len(ta.TrustAnchorIDs))
+		}
+	}
+}
+
+func TestRemovedLegacyPresetsRejected(t *testing.T) {
+	removed := []ClientHelloID{
+		{helloChrome, "58", nil, nil},
+		{helloChrome, "70", nil, nil},
+		{helloChrome, "102", nil, nil},
+		{helloChrome, "106", nil, nil},
+		{helloChrome, "100_PSK", nil, nil},
+		{helloChrome, "115_PQ", nil, nil},
+		{helloChrome, "120_PQ", nil, nil},
+		{helloFirefox, "55", nil, nil},
+		{helloFirefox, "105", nil, nil},
+		{helloIOS, "14", nil, nil},
+		{helloAndroid, "11", nil, nil},
+		{helloEdge, "85", nil, nil},
+		{helloEdge, "106", nil, nil},
+		{helloSafari, "16.0", nil, nil},
+		{hello360, "7.5", nil, nil},
+		{hello360, "11.0", nil, nil},
+		{helloQQ, "11.1", nil, nil},
+		{helloOpera, "89", nil, nil},
+		{helloOpera, "90", nil, nil},
+		{helloOpera, "91", nil, nil},
+	}
+	for _, id := range removed {
+		if _, err := UTLSIdToSpec(id); err == nil {
+			t.Errorf("expected removed preset %s to be rejected by UTLSIdToSpec", id.Str())
 		}
 	}
 }

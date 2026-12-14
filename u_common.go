@@ -183,6 +183,9 @@ const (
 	helloQQ               = "QQBrowser"
 	helloOpera            = "Opera"
 	helloBrave            = "Brave"
+	helloVivaldi          = "Vivaldi"
+	helloYandex           = "Yandex"
+	helloSamsung          = "Samsung"
 
 	// versions
 	helloAutoVers = "0"
@@ -608,48 +611,16 @@ var (
 	HelloRandomizedALPN   = ClientHelloID{helloRandomizedALPN, helloAutoVers, nil, nil}
 	HelloRandomizedNoALPN = ClientHelloID{helloRandomizedNoALPN, helloAutoVers, nil, nil}
 
-	// The rest will will parrot given browser.
+	// The rest will parrot the given browser.
 	HelloFirefox_Auto = HelloFirefox_162
-	HelloFirefox_55   = ClientHelloID{helloFirefox, "55", nil, nil}
-	HelloFirefox_56   = ClientHelloID{helloFirefox, "56", nil, nil}
-	HelloFirefox_63   = ClientHelloID{helloFirefox, "63", nil, nil}
-	HelloFirefox_65   = ClientHelloID{helloFirefox, "65", nil, nil}
-	HelloFirefox_99   = ClientHelloID{helloFirefox, "99", nil, nil}
-	HelloFirefox_102  = ClientHelloID{helloFirefox, "102", nil, nil}
-	HelloFirefox_105  = ClientHelloID{helloFirefox, "105", nil, nil}
 	HelloFirefox_120  = ClientHelloID{helloFirefox, "120", nil, nil}
 	HelloFirefox_148  = ClientHelloID{helloFirefox, "148", nil, nil}
 	HelloFirefox_157  = ClientHelloID{helloFirefox, "157", nil, nil}
 	HelloFirefox_162  = ClientHelloID{helloFirefox, "162", nil, nil}
 
-	HelloChrome_Auto        = HelloChrome_158
-	HelloChrome_58          = ClientHelloID{helloChrome, "58", nil, nil}
-	HelloChrome_62          = ClientHelloID{helloChrome, "62", nil, nil}
-	HelloChrome_70          = ClientHelloID{helloChrome, "70", nil, nil}
-	HelloChrome_72          = ClientHelloID{helloChrome, "72", nil, nil}
-	HelloChrome_83          = ClientHelloID{helloChrome, "83", nil, nil}
-	HelloChrome_87          = ClientHelloID{helloChrome, "87", nil, nil}
-	HelloChrome_96          = ClientHelloID{helloChrome, "96", nil, nil}
-	HelloChrome_100         = ClientHelloID{helloChrome, "100", nil, nil}
-	HelloChrome_102         = ClientHelloID{helloChrome, "102", nil, nil}
-	HelloChrome_106_Shuffle = ClientHelloID{helloChrome, "106", nil, nil} // TLS Extension shuffler enabled starting from 106
-
-	// Chrome w/ PSK: Chrome start sending this ClientHello after doing TLS 1.3 handshake with the same server.
-	// Beta: PSK extension added. However, uTLS doesn't ship with full PSK support.
-	// Use at your own discretion.
-	HelloChrome_100_PSK              = ClientHelloID{helloChrome, "100_PSK", nil, nil}
-	HelloChrome_112_PSK_Shuf         = ClientHelloID{helloChrome, "112_PSK", nil, nil}
-	HelloChrome_114_Padding_PSK_Shuf = ClientHelloID{helloChrome, "114_PSK", nil, nil}
-
-	// Chrome w/ Post-Quantum Key Agreement
-	// Beta: PQ extension added. However, uTLS doesn't ship with full PQ support. Use at your own discretion.
-	HelloChrome_115_PQ     = ClientHelloID{helloChrome, "115_PQ", nil, nil}
-	HelloChrome_115_PQ_PSK = ClientHelloID{helloChrome, "115_PQ_PSK", nil, nil}
-
+	HelloChrome_Auto = HelloChrome_158
 	// Chrome ECH
 	HelloChrome_120 = ClientHelloID{helloChrome, "120", nil, nil}
-	// Chrome w/ Post-Quantum Key Agreement and Encrypted ClientHello
-	HelloChrome_120_PQ = ClientHelloID{helloChrome, "120_PQ", nil, nil}
 	// Chrome w/ ML-KEM curve
 	HelloChrome_131 = ClientHelloID{helloChrome, "131", nil, nil}
 	// Chrome w/ New ALPS codepoint
@@ -662,48 +633,46 @@ var (
 	HelloChrome_158 = ClientHelloID{helloChrome, "158", nil, nil}
 
 	HelloIOS_Auto = HelloIOS_26_5
-	HelloIOS_11_1 = ClientHelloID{helloIOS, "111", nil, nil} // legacy "111" means 11.1
-	HelloIOS_12_1 = ClientHelloID{helloIOS, "12.1", nil, nil}
-	HelloIOS_13   = ClientHelloID{helloIOS, "13", nil, nil}
-	HelloIOS_14   = ClientHelloID{helloIOS, "14", nil, nil}
 	HelloIOS_26_3 = ClientHelloID{helloIOS, "26.3", nil, nil}
 	HelloIOS_26_5 = ClientHelloID{helloIOS, "26.5", nil, nil}
 
-	HelloAndroid_Auto      = HelloAndroid_14_OkHttp
-	HelloAndroid_11_OkHttp = ClientHelloID{helloAndroid, "11", nil, nil}
+	HelloAndroid_Auto      = HelloAndroid_15_OkHttp
 	HelloAndroid_14_OkHttp = ClientHelloID{helloAndroid, "14", nil, nil}
 	HelloAndroid_15_OkHttp = ClientHelloID{helloAndroid, "15", nil, nil}
 
 	HelloEdge_Auto = HelloEdge_158
-	HelloEdge_85   = ClientHelloID{helloEdge, "85", nil, nil}
-	HelloEdge_106  = ClientHelloID{helloEdge, "106", nil, nil}
 	HelloEdge_155  = ClientHelloID{helloEdge, "155", nil, nil}
 	HelloEdge_158  = ClientHelloID{helloEdge, "158", nil, nil}
 
 	HelloSafari_Auto = HelloSafari_27_2
-	HelloSafari_16_0 = ClientHelloID{helloSafari, "16.0", nil, nil}
 	HelloSafari_26_3 = ClientHelloID{helloSafari, "26.3", nil, nil}
 	HelloSafari_27_2 = ClientHelloID{helloSafari, "27.2", nil, nil}
 
-	Hello360_Auto  = Hello360_122
-	Hello360_7_5   = ClientHelloID{hello360, "7.5", nil, nil}
-	Hello360_11_0  = ClientHelloID{hello360, "11.0", nil, nil}
-	Hello360_122   = ClientHelloID{hello360, "122", nil, nil}
+	Hello360_Auto = Hello360_16_3
+	Hello360_122  = ClientHelloID{hello360, "122", nil, nil}
+	Hello360_16_3 = ClientHelloID{hello360, "16.3", nil, nil}
 
-	HelloQQ_Auto   = HelloQQ_123
-	HelloQQ_11_1   = ClientHelloID{helloQQ, "11.1", nil, nil}
-	HelloQQ_123    = ClientHelloID{helloQQ, "123", nil, nil}
+	HelloQQ_Auto = HelloQQ_123
+	HelloQQ_123  = ClientHelloID{helloQQ, "123", nil, nil}
 
 	HelloOpera_Auto        = HelloOpera_142
-	HelloOpera_89          = ClientHelloID{helloOpera, "89", nil, nil}
-	HelloOpera_90          = ClientHelloID{helloOpera, "90", nil, nil}
-	HelloOpera_91          = ClientHelloID{helloOpera, "91", nil, nil}
 	HelloOpera_136         = ClientHelloID{helloOpera, "136", nil, nil}
 	HelloOpera_142         = ClientHelloID{helloOpera, "142", nil, nil}
 	HelloOpera_Android_104 = ClientHelloID{helloOpera, "Android_104", nil, nil}
 
-	HelloBrave_Auto = HelloBrave_146
+	HelloBrave_Auto = HelloBrave_159
 	HelloBrave_146  = ClientHelloID{helloBrave, "146", nil, nil}
+	HelloBrave_159  = ClientHelloID{helloBrave, "159", nil, nil}
+
+	HelloVivaldi_Auto = HelloVivaldi_8_3
+	HelloVivaldi_8_3  = ClientHelloID{helloVivaldi, "8.3", nil, nil}
+
+	HelloYandex_Auto         = HelloYandex_26_11
+	HelloYandex_26_11        = ClientHelloID{helloYandex, "26.11", nil, nil}
+	HelloYandex_Android_26_3 = ClientHelloID{helloYandex, "Android_26.3", nil, nil}
+
+	HelloSamsung_Auto = HelloSamsung_31
+	HelloSamsung_31   = ClientHelloID{helloSamsung, "31", nil, nil}
 )
 
 type Weights struct {

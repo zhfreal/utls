@@ -250,9 +250,9 @@ There are different behaviors you can get, depending  on your `clientHelloID`:
 will prepare ClientHello with empty uconn.Extensions so you can fill it with TLSExtension's manually.
 4. The rest will will parrot given browser. Such parrots include, for example:
 	* `utls.HelloChrome_Auto`- parrots recommended(usually latest) Google Chrome version
-	* `utls.HelloChrome_58` - parrots Google Chrome 58
+	* `utls.HelloChrome_158` - parrots Google Chrome 158
 	* `utls.HelloFirefox_Auto` - parrots recommended(usually latest) Firefox version
-	* `utls.HelloFirefox_55` - parrots Firefox 55
+	* `utls.HelloFirefox_162` - parrots Firefox 162
 	
 # Usage
 ## Examples

@@ -7,8 +7,7 @@ package tls
 import (
 	"bytes"
 	"encoding/hex"
-	"fmt"
-	"io/ioutil"
+	"io"
 	"net"
 	"reflect"
 	"testing"
@@ -33,6 +32,14 @@ func assertEquality(t *testing.T, fieldName string, expected, actual interface{}
 		cExpected := expected.(uint16)
 		cActual := actual.(uint16)
 		if isGREASEUint16(cExpected) && isGREASEUint16(cActual) {
+			return
+		}
+	}
+
+	if fieldName == "SupportedSignatureAlgorithms" {
+		cExpected := expected.(SignatureScheme)
+		cActual := actual.(SignatureScheme)
+		if isGREASEUint16(uint16(cExpected)) && isGREASEUint16(uint16(cActual)) {
 			return
 		}
 	}
@@ -90,14 +97,16 @@ func checkUTLSExtensionsEquality(t *testing.T, expected, actual TLSExtension) {
 		t.Errorf("extension types length not equal\nexpected: %#v\ngot: %#v", expected, actual)
 	}
 
-	actualBytes, err := ioutil.ReadAll(actual)
-	if err != nil {
-		t.Errorf("got error: %v; expected to succeed", err)
+	readExt := func(ext TLSExtension) []byte {
+		buf := make([]byte, ext.Len())
+		n, err := ext.Read(buf)
+		if err != nil && err != io.EOF {
+			t.Errorf("got error: %v; expected to succeed", err)
+		}
+		return buf[:n]
 	}
-	expectedBytes, err := ioutil.ReadAll(expected)
-	if err != nil {
-		t.Errorf("got error: %v; expected to succeed", err)
-	}
+	actualBytes := readExt(actual)
+	expectedBytes := readExt(expected)
 
 	logInequality := func() {
 		t.Errorf("extensions not equal\nexpected: %#v\nbytes:%#x\ngot: %#v\nbytes: %#x", expected, expectedBytes, actual, actualBytes)
@@ -116,7 +125,11 @@ func checkUTLSExtensionsEquality(t *testing.T, expected, actual TLSExtension) {
 
 		switch expectedExtension := expected.(type) {
 		case *SupportedCurvesExtension:
-			actualExtension := expected.(*SupportedCurvesExtension)
+			actualExtension := actual.(*SupportedCurvesExtension)
+			if len(expectedExtension.Curves) != len(actualExtension.Curves) {
+				logInequality()
+				return
+			}
 			for i, expectedCurve := range expectedExtension.Curves {
 				actualCurve := actualExtension.Curves[i]
 				if expectedCurve == actualCurve {
@@ -128,8 +141,29 @@ func checkUTLSExtensionsEquality(t *testing.T, expected, actual TLSExtension) {
 				logInequality()
 				return
 			}
+		case *SignatureAlgorithmsExtension:
+			actualExtension := actual.(*SignatureAlgorithmsExtension)
+			if len(expectedExtension.SupportedSignatureAlgorithms) != len(actualExtension.SupportedSignatureAlgorithms) {
+				logInequality()
+				return
+			}
+			for i, expectedSig := range expectedExtension.SupportedSignatureAlgorithms {
+				actualSig := actualExtension.SupportedSignatureAlgorithms[i]
+				if expectedSig == actualSig {
+					continue
+				}
+				if isGREASEUint16(uint16(expectedSig)) && isGREASEUint16(uint16(actualSig)) {
+					continue
+				}
+				logInequality()
+				return
+			}
 		case *KeyShareExtension:
-			actualExtension := expected.(*KeyShareExtension)
+			actualExtension := actual.(*KeyShareExtension)
+			if len(expectedExtension.KeyShares) != len(actualExtension.KeyShares) {
+				logInequality()
+				return
+			}
 			for i, expectedKeyShare := range expectedExtension.KeyShares {
 				actualKeyShare := actualExtension.KeyShares[i]
 				// KeyShare data is unique per connection
@@ -143,12 +177,24 @@ func checkUTLSExtensionsEquality(t *testing.T, expected, actual TLSExtension) {
 				return
 			}
 		case *SupportedVersionsExtension:
-			actualExtension := expected.(*SupportedVersionsExtension)
+			actualExtension := actual.(*SupportedVersionsExtension)
+			if len(expectedExtension.Versions) != len(actualExtension.Versions) {
+				logInequality()
+				return
+			}
 			for i, expectedVersion := range expectedExtension.Versions {
 				actualVersion := actualExtension.Versions[i]
 				if isGREASEUint16(expectedVersion) && isGREASEUint16(actualVersion) || actualVersion == expectedVersion {
 					continue
 				}
+				logInequality()
+				return
+			}
+		case *GREASEEncryptedClientHelloExtension:
+			actualExtension := actual.(*GREASEEncryptedClientHelloExtension)
+			if expectedExtension.cipherSuite != actualExtension.cipherSuite ||
+				len(expectedExtension.EncapsulatedKey) != len(actualExtension.EncapsulatedKey) ||
+				len(expectedExtension.payload) != len(actualExtension.payload) {
 				logInequality()
 				return
 			}
@@ -235,7 +281,19 @@ func checkUTLSFingerPrintClientHello(t *testing.T, clientHelloID ClientHelloID, 
 
 func TestUTLSFingerprintClientHello(t *testing.T) {
 	clientHellosToTest := []ClientHelloID{
-		HelloChrome_58, HelloChrome_70, HelloChrome_83, HelloFirefox_55, HelloFirefox_63, HelloIOS_11_1, HelloIOS_12_1, HelloRandomized, HelloRandomizedALPN, HelloRandomizedNoALPN}
+		HelloChrome_120, HelloChrome_133, HelloChrome_158,
+		HelloEdge_158,
+		HelloFirefox_120, HelloFirefox_162,
+		HelloSafari_27_2, HelloIOS_26_5,
+		HelloOpera_142, HelloOpera_Android_104,
+		HelloBrave_159,
+		HelloVivaldi_8_3,
+		HelloYandex_26_11, HelloYandex_Android_26_3,
+		HelloSamsung_31,
+		Hello360_16_3, HelloQQ_123,
+		HelloAndroid_15_OkHttp,
+		HelloRandomized, HelloRandomizedALPN, HelloRandomizedNoALPN,
+	}
 
 	serverNames := []string{"foobar"}
 
@@ -291,13 +349,16 @@ func TestUTLSFingerprintClientHelloBluntMimicry(t *testing.T) {
 }
 
 func TestUTLSFingerprintClientHelloAlwaysAddPadding(t *testing.T) {
-	serverName := "foobar"
+	// Use a 11-byte SNI so HelloAndroid_15_OkHttp's unpadded ClientHello is 257 bytes
+	// (strictly within BoringPaddingStyle's 256..511 range) and deterministically emits
+	// a padding extension on every run.
+	serverName := "example.com"
 
-	specWithoutPadding, err := utlsIdToSpec(HelloIOS_12_1)
+	specWithoutPadding, err := utlsIdToSpec(HelloSafari_27_2)
 	if err != nil {
 		t.Errorf("got error: %v; expected to succeed", err)
 	}
-	specWithPadding, err := utlsIdToSpec(HelloChrome_83)
+	specWithPadding, err := utlsIdToSpec(HelloAndroid_15_OkHttp)
 	if err != nil {
 		t.Errorf("got error: %v; expected to succeed", err)
 	}
@@ -516,11 +577,13 @@ func TestUTLSFingerprintClientHelloKeepPSK(t *testing.T) {
 }
 
 func TestUTLSHandshakeClientFingerprintedSpecFromChrome_58(t *testing.T) {
-	helloID := HelloChrome_58
 	serverName := "foobar"
 	originalConfig := getUTLSTestConfig()
 	originalConfig.ServerName = serverName
-	uconn := UClient(&net.TCPConn{}, originalConfig, helloID)
+	uconn := UClient(&net.TCPConn{}, originalConfig, HelloCustom)
+	if err := uconn.ApplyPreset(testLegacyChrome58Spec()); err != nil {
+		t.Errorf("got error: %v; expected to succeed", err)
+	}
 	if err := uconn.BuildHandshakeState(); err != nil {
 		t.Errorf("got error: %v; expected to succeed", err)
 	}
@@ -533,7 +596,7 @@ func TestUTLSHandshakeClientFingerprintedSpecFromChrome_58(t *testing.T) {
 	}
 
 	hello := &helloSpec{
-		name: fmt.Sprintf("%v-fingerprinted", helloID.Str()),
+		name: "Chrome-58-fingerprinted",
 		spec: generatedSpec,
 	}
 
@@ -551,12 +614,14 @@ func TestUTLSHandshakeClientFingerprintedSpecFromChrome_58(t *testing.T) {
 }
 
 func TestUTLSHandshakeClientFingerprintedSpecFromChrome_70(t *testing.T) {
-	helloID := HelloChrome_70
 	serverName := "foobar"
 	originalConfig := getUTLSTestConfig()
 	originalConfig.ServerName = serverName
 
-	uconn := UClient(&net.TCPConn{}, originalConfig, helloID)
+	uconn := UClient(&net.TCPConn{}, originalConfig, HelloCustom)
+	if err := uconn.ApplyPreset(testLegacyChrome70Spec()); err != nil {
+		t.Errorf("got error: %v; expected to succeed", err)
+	}
 	if err := uconn.BuildHandshakeState(); err != nil {
 		t.Errorf("got error: %v; expected to succeed", err)
 	}
@@ -569,7 +634,7 @@ func TestUTLSHandshakeClientFingerprintedSpecFromChrome_70(t *testing.T) {
 	}
 
 	hello := &helloSpec{
-		name: fmt.Sprintf("%v-fingerprinted", helloID.Str()),
+		name: "Chrome-70-fingerprinted",
 		spec: generatedSpec,
 	}
 
