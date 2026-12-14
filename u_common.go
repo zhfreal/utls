@@ -186,6 +186,7 @@ const (
 	helloVivaldi          = "Vivaldi"
 	helloYandex           = "Yandex"
 	helloSamsung          = "Samsung"
+	helloUC               = "UCBrowser"
 
 	// versions
 	helloAutoVers = "0"
@@ -648,9 +649,10 @@ var (
 	HelloSafari_26_3 = ClientHelloID{helloSafari, "26.3", nil, nil}
 	HelloSafari_27_2 = ClientHelloID{helloSafari, "27.2", nil, nil}
 
-	Hello360_Auto = Hello360_16_3
-	Hello360_122  = ClientHelloID{hello360, "122", nil, nil}
-	Hello360_16_3 = ClientHelloID{hello360, "16.3", nil, nil}
+	Hello360_Auto        = Hello360_16_3
+	Hello360_122         = ClientHelloID{hello360, "122", nil, nil}
+	Hello360_16_3        = ClientHelloID{hello360, "16.3", nil, nil}
+	Hello360_Android_3_6 = ClientHelloID{hello360, "Android_3.6", nil, nil}
 
 	HelloQQ_Auto = HelloQQ_123
 	HelloQQ_123  = ClientHelloID{helloQQ, "123", nil, nil}
@@ -673,6 +675,9 @@ var (
 
 	HelloSamsung_Auto = HelloSamsung_31
 	HelloSamsung_31   = ClientHelloID{helloSamsung, "31", nil, nil}
+
+	HelloUC_Auto = HelloUC_15_4
+	HelloUC_15_4 = ClientHelloID{helloUC, "15.4", nil, nil}
 )
 
 type Weights struct {

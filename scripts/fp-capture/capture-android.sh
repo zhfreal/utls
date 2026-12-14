@@ -143,8 +143,9 @@ try:
 except Exception:
     sys.exit(0)
 
+neg = re.compile(r"(不同意|拒绝|退出|取消|disagree|deny|reject|decline)", re.I)
 pat = re.compile(
-    r"(\b(continue|accept|agree|get started|start|skip|allow|next|ok|not now|no thanks|dismiss|close|use without|without an account|confirm|done|got it)\b|同意并继续|同意|允许|跳过|立即体验|开始使用|继续|我知道了|暂不|以后再说|仅在使用中允许)",
+    r"(\b(continue|accept|agree|get started|start|skip|allow|next|ok|not now|no thanks|dismiss|close|use without|without an account|confirm|done|got it)\b|同意并继续|(?<!不)同意|允许|跳过|立即体验|开始使用|下一步|进入|继续|我知道了|暂不|以后再说|下次再说|仅在使用中允许|确定)",
     re.I,
 )
 
@@ -171,7 +172,7 @@ for node in root.iter("node"):
     if len(text) > 32:
         continue
     label = f"{text} {desc} {rid}".strip()
-    if not pat.search(label):
+    if neg.search(f"{text} {desc}") or not pat.search(label):
         continue
     cur = node
     clickable_bounds = None

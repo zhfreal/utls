@@ -50,6 +50,9 @@ func TestModernBrowserAutoDefaults(t *testing.T) {
 	if HelloQQ_Auto != HelloQQ_123 {
 		t.Fatalf("HelloQQ_Auto = %s, want %s", HelloQQ_Auto.Str(), HelloQQ_123.Str())
 	}
+	if HelloUC_Auto != HelloUC_15_4 {
+		t.Fatalf("HelloUC_Auto = %s, want %s", HelloUC_Auto.Str(), HelloUC_15_4.Str())
+	}
 }
 
 type firefoxParsedCH struct {

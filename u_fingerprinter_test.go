@@ -290,7 +290,7 @@ func TestUTLSFingerprintClientHello(t *testing.T) {
 		HelloVivaldi_8_3,
 		HelloYandex_26_11, HelloYandex_Android_26_3,
 		HelloSamsung_31,
-		Hello360_16_3, HelloQQ_123,
+		Hello360_16_3, Hello360_Android_3_6, HelloQQ_123, HelloUC_15_4,
 		HelloAndroid_15_OkHttp,
 		HelloRandomized, HelloRandomizedALPN, HelloRandomizedNoALPN,
 	}

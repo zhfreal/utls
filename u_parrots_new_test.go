@@ -50,9 +50,12 @@ func TestNewOnlineFingerprintPresets(t *testing.T) {
 		{"Opera_Auto", HelloOpera_Auto, true, true, true},
 		{"360_122", Hello360_122, true, true, true},
 		{"360_16_3", Hello360_16_3, true, true, true},
+		{"360_Android_3_6", Hello360_Android_3_6, true, true, true},
 		{"360_Auto", Hello360_Auto, true, true, true},
 		{"QQ_123", HelloQQ_123, true, true, true},
 		{"QQ_Auto", HelloQQ_Auto, true, true, true},
+		{"UC_15_4", HelloUC_15_4, true, true, true},
+		{"UC_Auto", HelloUC_Auto, true, true, true},
 	}
 
 	for _, tc := range testCases {
@@ -200,7 +203,7 @@ func TestEdge158OmitsTrustAnchors(t *testing.T) {
 		HelloBrave_Auto, HelloBrave_159, HelloBrave_146,
 		HelloYandex_Android_26_3,
 		HelloSamsung_Auto, HelloSamsung_31,
-		Hello360_Auto, Hello360_16_3, HelloQQ_Auto, HelloQQ_123,
+		Hello360_Auto, Hello360_16_3, Hello360_Android_3_6, HelloQQ_Auto, HelloQQ_123, HelloUC_Auto, HelloUC_15_4,
 	} {
 		uconn := UClient(&net.TCPConn{}, &Config{ServerName: "example.com"}, id)
 		if err := uconn.BuildHandshakeState(); err != nil {
