@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -lt 3 ]]; then
-  echo "Usage: $0 <target: chrome-linux|firefox-linux|opera-linux|edge-linux> <fp-capture-bin> <out-dir>" >&2
+  echo "Usage: $0 <target: chrome-linux|firefox-linux|opera-linux|edge-linux|brave-linux|vivaldi-linux|yandex-linux|qq-linux> <fp-capture-bin> <out-dir>" >&2
   exit 2
 fi
 
@@ -93,6 +93,66 @@ install_edge() {
   fi
 }
 
+install_brave() {
+  if ! command -v brave-browser >/dev/null 2>&1; then
+    curl -fsSL https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg \
+      | sudo tee /usr/share/keyrings/brave-browser-archive-keyring.gpg >/dev/null
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main" \
+      | sudo tee /etc/apt/sources.list.d/brave-browser-release.list >/dev/null
+    sudo apt-get update -qq
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq brave-browser
+  fi
+}
+
+install_vivaldi() {
+  if ! command -v vivaldi-stable >/dev/null 2>&1; then
+    curl -fsSL https://repo.vivaldi.com/archive/linux_signing_key.pub | sudo gpg --dearmor --yes -o /usr/share/keyrings/vivaldi-browser.gpg
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/vivaldi-browser.gpg] https://repo.vivaldi.com/archive/deb/ stable main" \
+      | sudo tee /etc/apt/sources.list.d/vivaldi-archive.list >/dev/null
+    sudo apt-get update -qq
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq vivaldi-stable
+  fi
+}
+
+install_yandex() {
+  if ! command -v yandex-browser-stable >/dev/null 2>&1; then
+    curl -fsSL https://repo.yandex.ru/yandex-browser/YANDEX-BROWSER-KEY.GPG | sudo gpg --dearmor --yes -o /usr/share/keyrings/yandex-browser.gpg
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/yandex-browser.gpg] https://repo.yandex.ru/yandex-browser/deb stable main" \
+      | sudo tee /etc/apt/sources.list.d/yandex-browser.list >/dev/null
+    sudo apt-get update -qq
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq gsettings-desktop-schemas yandex-browser-stable
+  fi
+}
+
+install_qq_linux() {
+  if ! command -v qqbrowser >/dev/null 2>&1 && [[ ! -x /opt/tencent/qqbrowser/qqbrowser ]] && [[ ! -x /opt/qqbrowser/qqbrowser ]]; then
+    local deb_url="${FP_QQ_LINUX_DEB_URL:-}"
+    if [[ -z "$deb_url" ]]; then
+      deb_url="$(python3 - <<'PY'
+import re, urllib.request
+fallback = "https://pcchannel.imtt.qq.com/channel/qqbrowser-browser-stable_21.0.0.100-1_amd64.deb"
+try:
+    html = urllib.request.urlopen("https://browser.qq.com/", timeout=15).read().decode("utf-8", "ignore")
+    chunks = sorted(set(re.findall(r'https://[^"\'<>]+pc_home[^"\'<>]+\.js', html)))
+    for c in chunks:
+        js = urllib.request.urlopen(c, timeout=15).read().decode("utf-8", "ignore")
+        m = re.search(r'https://[^"\'` ]+amd64\.deb', js)
+        if m:
+            print(m.group(0))
+            raise SystemExit(0)
+except Exception:
+    pass
+print(fallback)
+PY
+)"
+    fi
+    local deb_path="$WORK_DIR/qqbrowser.deb"
+    curl -fsSL --connect-timeout 20 --max-time 180 --retry 2 -o "$deb_path" "$deb_url"
+    sudo apt-get update -qq
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq gsettings-desktop-schemas "$deb_path"
+  fi
+}
+
 install_xvfb_if_needed
 ensure_hosts_entry
 
@@ -128,6 +188,35 @@ case "$TARGET" in
     install_edge
     BROWSER_BIN="$(command -v microsoft-edge)"
     BROWSER_VERSION="$("$BROWSER_BIN" --version | awk '{print $NF}')"
+    ;;
+  brave-linux)
+    BROWSER="brave"
+    install_brave
+    BROWSER_BIN="$(command -v brave-browser)"
+    BROWSER_VERSION="$("$BROWSER_BIN" --version | grep -oE '[0-9]+(\.[0-9]+)+' | tail -n 1)"
+    ;;
+  vivaldi-linux)
+    BROWSER="vivaldi"
+    install_vivaldi
+    BROWSER_BIN="$(command -v vivaldi-stable)"
+    BROWSER_VERSION="$("$BROWSER_BIN" --version | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1)"
+    ;;
+  yandex-linux)
+    BROWSER="yandex"
+    install_yandex
+    BROWSER_BIN="$(command -v yandex-browser-stable)"
+    BROWSER_VERSION="$("$BROWSER_BIN" --version | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1)"
+    ;;
+  qq-linux)
+    BROWSER="qq"
+    install_qq_linux
+    BROWSER_BIN="$(command -v qqbrowser 2>/dev/null || command -v qqbrowser-browser-stable 2>/dev/null || dpkg -L qqbrowser-browser-stable 2>/dev/null | grep -E '/bin/qqbrowser|/qqbrowser$' | head -n 1 || true)"
+    if [[ -z "$BROWSER_BIN" || ! -x "$BROWSER_BIN" ]]; then
+      echo "[$TARGET] Failed to locate QQ Browser binary after install" >&2
+      dpkg -L qqbrowser-browser-stable 2>/dev/null | head -n 40 >&2 || true
+      exit 1
+    fi
+    BROWSER_VERSION="$("$BROWSER_BIN" --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1 || dpkg-query -W -f='${Version}' qqbrowser-browser-stable 2>/dev/null || echo unknown)"
     ;;
   *)
     echo "Unsupported Linux target: $TARGET" >&2
@@ -194,8 +283,8 @@ EOF
       --profile "$PROFILE_DIR" \
       --screenshot "$PROFILE_DIR/shot.png" \
       "$URL" >/dev/null 2>&1 || true
-  elif [[ "$BROWSER" == "opera" ]]; then
-    if [[ "$i" -le 5 ]]; then
+  elif [[ "$BROWSER" == "opera" || "$BROWSER" == "yandex" || "$BROWSER" == "qq" ]]; then
+    if [[ "$i" -le 4 ]]; then
       env -u WAYLAND_DISPLAY -u DISPLAY timeout -k 2s "$BROWSER_TIMEOUT" "$BROWSER_BIN" \
         --headless=new \
         --dump-dom \
@@ -209,7 +298,7 @@ EOF
         --disable-background-networking \
         --disable-crash-reporter \
         --no-sandbox \
-        "$URL" >"$WORK_DIR/opera-$i.log" 2>&1 || true
+        "$URL" >"$WORK_DIR/${BROWSER}-${i}.log" 2>&1 || true
     else
       env -u WAYLAND_DISPLAY timeout -k 2s "$BROWSER_TIMEOUT" xvfb-run -a "$BROWSER_BIN" \
         --ozone-platform=x11 \
@@ -223,7 +312,7 @@ EOF
         --disable-background-networking \
         --disable-crash-reporter \
         --no-sandbox \
-        "$URL" >"$WORK_DIR/opera-$i.log" 2>&1 || true
+        "$URL" >"$WORK_DIR/${BROWSER}-${i}.log" 2>&1 || true
     fi
   else
     env -u WAYLAND_DISPLAY -u DISPLAY timeout -k 2s "$BROWSER_TIMEOUT" "$BROWSER_BIN" \
@@ -244,9 +333,13 @@ done
 
 if ! wait "$SERVER_PID"; then
   SERVER_PID=""
-  if [[ "$BROWSER" == "opera" && -f "$WORK_DIR/opera-1.log" ]]; then
-    echo "[$TARGET] Opera stderr (attempt 1):" >&2
-    head -n 40 "$WORK_DIR/opera-1.log" >&2 || true
+  if [[ -f "$WORK_DIR/${BROWSER}-1.log" ]]; then
+    echo "[$TARGET] ${BROWSER} stderr (attempt 1):" >&2
+    head -n 40 "$WORK_DIR/${BROWSER}-1.log" >&2 || true
+  fi
+  if [[ -f "$WORK_DIR/${BROWSER}-5.log" ]]; then
+    echo "[$TARGET] ${BROWSER} stderr (attempt 5):" >&2
+    head -n 40 "$WORK_DIR/${BROWSER}-5.log" >&2 || true
   fi
   exit 1
 fi

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
-  echo "Usage: $0 <fp-capture-bin> <out-dir> [targets-csv: firefox-android,chrome-android,edge-android,opera-android]" >&2
+  echo "Usage: $0 <fp-capture-bin> <out-dir> [targets-csv: firefox-android,chrome-android,edge-android,opera-android,brave-android,vivaldi-android,samsung-android,yandex-android,360-android,qq-android,android-okhttp]" >&2
   exit 2
 fi
 
@@ -144,7 +144,7 @@ except Exception:
     sys.exit(0)
 
 pat = re.compile(
-    r"\b(continue|accept|agree|get started|start|skip|allow|next|ok|not now|no thanks|dismiss|close|use without|without an account|confirm|done|got it)\b",
+    r"(\b(continue|accept|agree|get started|start|skip|allow|next|ok|not now|no thanks|dismiss|close|use without|without an account|confirm|done|got it)\b|同意并继续|同意|允许|跳过|立即体验|开始使用|继续|我知道了|暂不|以后再说|仅在使用中允许)",
     re.I,
 )
 
@@ -934,6 +934,434 @@ PY
   echo "[$target] Capture succeeded -> $target_out/canonical.json"
 }
 
+resolve_aptoide_apk_url() {
+  local pkg="$1"
+  python3 - "$pkg" "$EMULATOR_ABIS" <<'PY'
+import json, sys, urllib.request
+
+pkg = sys.argv[1]
+emu_abis = [a.strip() for a in sys.argv[2].split(",") if a.strip()]
+headers = {"User-Agent": "Mozilla/5.0"}
+
+def fetch(url):
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.loads(r.read())
+
+def norm_abi(a):
+    return a.replace("x86-64", "x86_64").strip()
+
+def matches_emu(cpus):
+    if not cpus:
+        return True
+    norm = [norm_abi(c) for c in cpus]
+    return any(c in emu_abis for c in norm)
+
+d = fetch(f"https://ws75.aptoide.com/api/7/app/get/package_name={pkg}")
+meta = d.get("nodes", {}).get("meta", {}).get("data", {})
+meta_file = meta.get("file", {})
+meta_path = meta_file.get("path")
+meta_cpus = meta_file.get("hardware", {}).get("cpus") or []
+
+if meta_path and matches_emu(meta_cpus):
+    print(meta_path)
+    sys.exit(0)
+
+# Fallback: check listed versions for one matching device ABIs
+vers = d.get("nodes", {}).get("versions", {}).get("list", [])
+for v in vers[:10]:
+    vf = v.get("file", {})
+    vcpus = vf.get("hardware", {}).get("cpus") or []
+    vpath = vf.get("path")
+    if vpath and matches_emu(vcpus):
+        print(vpath)
+        sys.exit(0)
+
+# Last resort: return meta_path even if ABI differs (for native bridge / inspection)
+if meta_path:
+    print(meta_path)
+    sys.exit(0)
+
+sys.stderr.write(f"No Aptoide APK found for {pkg}\n")
+sys.exit(1)
+PY
+}
+
+capture_generic_android_browser() {
+  local target="$1"
+  local browser_name="$2"
+  local pkg="$3"
+  local apk_url="$4"
+  local cmdline_file="${5:-chrome-command-line}"
+
+  local target_out="$OUT_DIR/$target"
+  mkdir -p "$target_out"
+
+  local wait_scale="${FP_ANDROID_WAIT_SCALE:-1}"
+  local capture_timeout="${FP_ANDROID_CAPTURE_TIMEOUT:-240s}"
+
+  local existing_ver=""
+  existing_ver="$(adb shell dumpsys package "$pkg" 2>/dev/null | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r[:space:]' || true)"
+
+  if [[ "${FP_ANDROID_USE_EXISTING:-0}" == "1" && -n "$existing_ver" ]]; then
+    echo "[$target] Using preinstalled $pkg version=$existing_ver"
+  else
+    if [[ -z "$apk_url" ]]; then
+      echo "[$target] No APK URL provided and $pkg is not preinstalled" >&2
+      return 1
+    fi
+    echo "[$target] Downloading APK: $apk_url"
+    local apk_path="$WORK_DIR/${target}.apk"
+    curl -fsSL --connect-timeout 20 --max-time 300 --retry 2 -A "Mozilla/5.0 (Linux; Android 14)" -o "$apk_path" "$apk_url" || return 1
+    run_with_timeout 180 adb install -r -g "$apk_path" || return 1
+  fi
+
+  local pkg_ver
+  pkg_ver="$(adb shell dumpsys package "$pkg" | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r[:space:]')"
+  local pkg_arch
+  pkg_arch="$(detect_pkg_arch "$pkg")"
+  echo "[$target] Installed $pkg version=$pkg_ver arch=$pkg_arch"
+
+  if [[ "${FP_ANDROID_USE_EXISTING:-0}" != "1" && -n "$cmdline_file" ]]; then
+    adb shell "echo '_ --disable-fre --no-first-run --disable-quic --no-default-browser-check' > /data/local/tmp/${cmdline_file}" || true
+    adb shell am set-debug-app --persistent "$pkg" || true
+  fi
+
+  local view_component=""
+  view_component="$(resolve_view_activity "$pkg" || true)"
+  echo "[$target] Resolved VIEW activity: ${view_component:-<package intent>}"
+
+  local ready_file="$WORK_DIR/${target}.addr"
+  "$FP_CAPTURE" capture \
+    -target "$target" \
+    -browser "$browser_name" \
+    -browser-version "${pkg_ver:-unknown}" \
+    -os "android" \
+    -arch "$pkg_arch" \
+    -listen "0.0.0.0:0" \
+    -ready-file "$ready_file" \
+    -expected-sni "$SNI_HOST" \
+    -samples "$SAMPLES" \
+    -timeout "$capture_timeout" \
+    -artifact-dir "$target_out" &
+  SERVER_PID=$!
+
+  local port
+  port="$(wait_for_port "$ready_file")" || {
+    echo "[$target] fp-capture server failed to become ready" >&2
+    kill "$SERVER_PID" 2>/dev/null || true
+    wait "$SERVER_PID" 2>/dev/null || true
+    SERVER_PID=""
+    return 1
+  }
+
+  if [[ "$USE_REVERSE" == "1" ]]; then
+    adb reverse "tcp:${port}" "tcp:${port}"
+    REVERSE_PORT="$port"
+  fi
+
+  adb logcat -c || true
+  for i in $(seq 1 9); do
+    if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+      break
+    fi
+    echo "[$target] Opening sample-${i} in $pkg"
+    if [[ -n "$view_component" ]]; then
+      run_with_timeout $((30 * wait_scale)) adb shell am start -a android.intent.action.VIEW \
+        -n "$view_component" \
+        -d "https://${SNI_HOST}:${port}/sample-${i}" || \
+        run_with_timeout $((30 * wait_scale)) adb shell am start -a android.intent.action.VIEW \
+          -d "https://${SNI_HOST}:${port}/sample-${i}" -p "$pkg" || true
+    else
+      run_with_timeout $((30 * wait_scale)) adb shell am start -a android.intent.action.VIEW \
+        -d "https://${SNI_HOST}:${port}/sample-${i}" -p "$pkg" || true
+    fi
+    if [[ "$i" -eq 1 ]]; then
+      wait_with_server_poll $((20 * wait_scale))
+      if kill -0 "$SERVER_PID" 2>/dev/null; then
+        try_dismiss_onboarding "$target"
+        wait_with_server_poll $((12 * wait_scale))
+      fi
+    else
+      wait_with_server_poll $((8 * wait_scale))
+    fi
+  done
+
+  local rc=0
+  wait "$SERVER_PID" || rc=$?
+  SERVER_PID=""
+  if [[ -n "$REVERSE_PORT" ]]; then
+    adb reverse --remove "tcp:${REVERSE_PORT}" >/dev/null 2>&1 || true
+    REVERSE_PORT=""
+  fi
+  if [[ $rc -ne 0 ]]; then
+    dump_android_debug "$target" "$pkg"
+    [[ "${FP_ANDROID_USE_EXISTING:-0}" == "1" ]] || adb shell am force-stop "$pkg" || true
+    return $rc
+  fi
+  [[ "${FP_ANDROID_USE_EXISTING:-0}" == "1" ]] || adb shell am force-stop "$pkg" || true
+  echo "[$target] Capture succeeded -> $target_out/canonical.json"
+}
+
+capture_brave_android() {
+  local apk_url="${FP_BRAVE_APK_URL:-}"
+  if [[ -z "$apk_url" && "${FP_ANDROID_USE_EXISTING:-0}" != "1" ]]; then
+    apk_url="$(python3 - "$EMULATOR_ABIS" <<'PY'
+import json, os, sys, urllib.request
+
+emu_abis = [a.strip() for a in sys.argv[1].split(",") if a.strip()]
+headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/vnd.github+json"}
+token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+if token:
+    headers["Authorization"] = f"Bearer {token}"
+
+req = urllib.request.Request("https://api.github.com/repos/brave/brave-browser/releases/latest", headers=headers)
+with urllib.request.urlopen(req, timeout=20) as r:
+    data = json.loads(r.read())
+
+prefs = []
+if "x86_64" in emu_abis:
+    prefs.append("BraveMonox64.apk")
+if "arm64-v8a" in emu_abis:
+    prefs.extend(["Bravearm64Universal.apk", "BraveMonoarm64.apk"])
+if "x86" in emu_abis:
+    prefs.append("BraveMonox86.apk")
+if "armeabi-v7a" in emu_abis:
+    prefs.append("BraveMonoarm.apk")
+if not prefs:
+    prefs = ["BraveMonox64.apk", "Bravearm64Universal.apk"]
+
+assets = {a["name"]: a["browser_download_url"] for a in data.get("assets", [])}
+for p in prefs:
+    if p in assets:
+        print(assets[p])
+        sys.exit(0)
+
+sys.stderr.write(f"No matching Brave APK found for {emu_abis}\n")
+sys.exit(1)
+PY
+)" || return 1
+  fi
+  capture_generic_android_browser "brave-android" "brave-android" "com.brave.browser" "$apk_url" "chrome-command-line"
+}
+
+capture_vivaldi_android() {
+  local apk_url="${FP_VIVALDI_APK_URL:-}"
+  if [[ -z "$apk_url" && "${FP_ANDROID_USE_EXISTING:-0}" != "1" ]]; then
+    apk_url="$(resolve_aptoide_apk_url com.vivaldi.browser)" || return 1
+  fi
+  capture_generic_android_browser "vivaldi-android" "vivaldi-android" "com.vivaldi.browser" "$apk_url" "chrome-command-line"
+}
+
+capture_samsung_android() {
+  local apk_url="${FP_SAMSUNG_APK_URL:-}"
+  if [[ -z "$apk_url" && "${FP_ANDROID_USE_EXISTING:-0}" != "1" ]]; then
+    apk_url="$(resolve_aptoide_apk_url com.sec.android.app.sbrowser)" || return 1
+  fi
+  capture_generic_android_browser "samsung-android" "samsung-android" "com.sec.android.app.sbrowser" "$apk_url" ""
+}
+
+capture_yandex_android() {
+  local apk_url="${FP_YANDEX_APK_URL:-}"
+  if [[ -z "$apk_url" && "${FP_ANDROID_USE_EXISTING:-0}" != "1" ]]; then
+    apk_url="$(python3 - <<'PY'
+import re, urllib.request
+fallback = "https://download.cdn.yandex.net/browser-mobile-distrib/browser-26.03.06.0072.apk"
+try:
+    req = urllib.request.Request("https://browser.yandex.ru/mobile/android/", headers={"User-Agent": "Mozilla/5.0"})
+    html = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "ignore")
+    m = re.search(r'https://download\.cdn\.yandex\.net/browser-mobile-distrib/[^"\'<> ]+\.apk', html)
+    if m:
+        print(m.group(0))
+        raise SystemExit(0)
+except Exception:
+    pass
+print(fallback)
+PY
+)"
+  fi
+  capture_generic_android_browser "yandex-android" "yandex-android" "com.yandex.browser" "$apk_url" "chrome-command-line"
+}
+
+capture_360_android() {
+  local apk_url="${FP_360_APK_URL:-}"
+  if [[ -z "$apk_url" && "${FP_ANDROID_USE_EXISTING:-0}" != "1" ]]; then
+    apk_url="$(python3 - <<'PY'
+import re, urllib.request
+fallback = "https://msedl.360safe.com/360mse/v32/360mse_17104510.apk"
+try:
+    req = urllib.request.Request("https://mse.360.cn/", headers={"User-Agent": "Mozilla/5.0"})
+    html = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "ignore")
+    urls = sorted(set(re.findall(r'https?://[^"\'<> ]+360mse[^"\'<> ]+\.apk', html)))
+    if urls:
+        print(urls[-1].replace("http://", "https://"))
+        raise SystemExit(0)
+except Exception:
+    pass
+print(fallback)
+PY
+)"
+  fi
+  capture_generic_android_browser "360-android" "360-android" "com.qihoo.browser" "$apk_url" ""
+}
+
+capture_qq_android() {
+  local apk_url="${FP_QQ_APK_URL:-https://mdc.html5.qq.com/d/directdown.jsp?channel_id=10349}"
+  capture_generic_android_browser "qq-android" "qq-android" "com.tencent.mtt" "$apk_url" ""
+}
+
+capture_android_okhttp() {
+  local target="android-okhttp"
+  local target_out="$OUT_DIR/$target"
+  mkdir -p "$target_out"
+
+  local okhttp_ver="${FP_OKHTTP_VERSION:-4.12.0}"
+  local okio_ver="${FP_OKIO_VERSION:-3.9.1}"
+  local kotlin_ver="${FP_KOTLIN_VERSION:-1.9.24}"
+
+  local d8_bin=""
+  for root in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}" "/usr/local/lib/android/sdk" "$HOME/Android/Sdk"; do
+    if [[ -n "$root" && -d "$root/build-tools" ]]; then
+      d8_bin="$(find "$root/build-tools" -maxdepth 2 -name d8 -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+      if [[ -n "$d8_bin" ]]; then
+        break
+      fi
+    fi
+  done
+  if [[ -z "$d8_bin" ]]; then
+    d8_bin="$(command -v d8 2>/dev/null || true)"
+  fi
+  if [[ -z "$d8_bin" || ! -x "$d8_bin" ]]; then
+    echo "[$target] Android SDK d8 not found; cannot build OkHttp DEX probe" >&2
+    return 1
+  fi
+
+  local probe_dir="$WORK_DIR/okhttp-probe"
+  mkdir -p "$probe_dir/classes" "$probe_dir/dex"
+  local okhttp_jar="$probe_dir/okhttp.jar"
+  local okio_jar="$probe_dir/okio.jar"
+  local kotlin_jar="$probe_dir/kotlin-stdlib.jar"
+  local android_jar=""
+  for root in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}" "/usr/local/lib/android/sdk" "$HOME/Android/Sdk"; do
+    if [[ -n "$root" && -d "$root/platforms" ]]; then
+      android_jar="$(find "$root/platforms" -maxdepth 2 -name android.jar -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+      if [[ -n "$android_jar" ]]; then
+        break
+      fi
+    fi
+  done
+
+  echo "[$target] Downloading OkHttp ${okhttp_ver} + Okio ${okio_ver} + Kotlin ${kotlin_ver} from Maven Central"
+  curl -fsSL -o "$okhttp_jar" "https://repo1.maven.org/maven2/com/squareup/okhttp3/okhttp/${okhttp_ver}/okhttp-${okhttp_ver}.jar" || return 1
+  curl -fsSL -o "$okio_jar" "https://repo1.maven.org/maven2/com/squareup/okio/okio-jvm/${okio_ver}/okio-jvm-${okio_ver}.jar" || return 1
+  curl -fsSL -o "$kotlin_jar" "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/${kotlin_ver}/kotlin-stdlib-${kotlin_ver}.jar" || return 1
+
+  cat > "$probe_dir/OkHttpProbe.java" <<'JAVA'
+import java.util.concurrent.TimeUnit;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+
+public class OkHttpProbe {
+    public static void main(String[] args) {
+        if (args.length < 1) {
+            System.exit(2);
+        }
+        OkHttpClient client = new OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
+            .build();
+        try (Response resp = client.newCall(new Request.Builder().url(args[0]).build()).execute()) {
+            // fp-capture closes right after reading ClientHello
+        } catch (Throwable ignored) {
+        } finally {
+            client.dispatcher().executorService().shutdown();
+            client.connectionPool().evictAll();
+        }
+    }
+}
+JAVA
+
+  javac --release 8 -cp "${okhttp_jar}:${okio_jar}:${kotlin_jar}" -d "$probe_dir/classes" "$probe_dir/OkHttpProbe.java" || return 1
+  (cd "$probe_dir/classes" && jar cf "$probe_dir/probe.jar" OkHttpProbe.class) || return 1
+
+  local d8_args=(--min-api 26 --output "$probe_dir/dex")
+  if [[ -n "$android_jar" ]]; then
+    d8_args+=(--lib "$android_jar")
+  fi
+  "$d8_bin" "${d8_args[@]}" "$probe_dir/probe.jar" "$okhttp_jar" "$okio_jar" "$kotlin_jar" || return 1
+  adb push "$probe_dir/dex/classes.dex" /data/local/tmp/okhttp-probe.dex >/dev/null || return 1
+
+  local android_rel
+  android_rel="$(adb shell getprop ro.build.version.release | tr -d '\r[:space:]')"
+  local android_api
+  android_api="$(adb shell getprop ro.build.version.sdk | tr -d '\r[:space:]')"
+  local device_abi
+  device_abi="$(adb shell getprop ro.product.cpu.abi | tr -d '\r[:space:]')"
+  local device_arch="x86_64"
+  case "$device_abi" in
+    arm64-v8a) device_arch="arm64" ;;
+    armeabi-v7a|armeabi) device_arch="arm" ;;
+    x86_64) device_arch="x86_64" ;;
+    x86) device_arch="x86" ;;
+  esac
+  local ver_str="Android ${android_rel} (API ${android_api}) / OkHttp ${okhttp_ver}"
+  echo "[$target] Running real Conscrypt+OkHttp probe: $ver_str arch=$device_arch"
+
+  local ready_file="$WORK_DIR/okhttp.addr"
+  "$FP_CAPTURE" capture \
+    -target "$target" \
+    -browser "android-okhttp" \
+    -browser-version "$ver_str" \
+    -os "android" \
+    -arch "$device_arch" \
+    -listen "0.0.0.0:0" \
+    -ready-file "$ready_file" \
+    -expected-sni "$SNI_HOST" \
+    -samples "$SAMPLES" \
+    -timeout 120s \
+    -artifact-dir "$target_out" &
+  SERVER_PID=$!
+
+  local port
+  port="$(wait_for_port "$ready_file")" || {
+    echo "[$target] fp-capture server failed to become ready" >&2
+    kill "$SERVER_PID" 2>/dev/null || true
+    wait "$SERVER_PID" 2>/dev/null || true
+    SERVER_PID=""
+    return 1
+  }
+
+  if [[ "$USE_REVERSE" == "1" ]]; then
+    adb reverse "tcp:${port}" "tcp:${port}"
+    REVERSE_PORT="$port"
+  fi
+
+  for i in $(seq 1 7); do
+    if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+      break
+    fi
+    echo "[$target] Running OkHttp sample-${i}"
+    run_with_timeout 20 adb shell "CLASSPATH=/data/local/tmp/okhttp-probe.dex app_process /system/bin OkHttpProbe https://${SNI_HOST}:${port}/sample-${i}" || true
+    sleep 1
+  done
+
+  local rc=0
+  wait "$SERVER_PID" || rc=$?
+  SERVER_PID=""
+  if [[ -n "$REVERSE_PORT" ]]; then
+    adb reverse --remove "tcp:${REVERSE_PORT}" >/dev/null 2>&1 || true
+    REVERSE_PORT=""
+  fi
+  adb shell rm -f /data/local/tmp/okhttp-probe.dex >/dev/null 2>&1 || true
+  if [[ $rc -ne 0 ]]; then
+    echo "[$target] OkHttp probe failed (rc=$rc)" >&2
+    return $rc
+  fi
+  echo "[$target] Capture succeeded -> $target_out/canonical.json"
+}
+
 OVERALL_RC=0
 if should_run "firefox-android"; then
   if ! capture_firefox_android; then
@@ -959,6 +1387,55 @@ fi
 if should_run "opera-android"; then
   if ! capture_opera_android; then
     echo "[opera-android] capture failed" >&2
+    OVERALL_RC=1
+  fi
+fi
+
+if should_run "brave-android"; then
+  if ! capture_brave_android; then
+    echo "[brave-android] capture failed" >&2
+    OVERALL_RC=1
+  fi
+fi
+
+if should_run "vivaldi-android"; then
+  if ! capture_vivaldi_android; then
+    echo "[vivaldi-android] capture failed" >&2
+    OVERALL_RC=1
+  fi
+fi
+
+if should_run "samsung-android"; then
+  if ! capture_samsung_android; then
+    echo "[samsung-android] capture failed" >&2
+    OVERALL_RC=1
+  fi
+fi
+
+if should_run "yandex-android"; then
+  if ! capture_yandex_android; then
+    echo "[yandex-android] capture failed" >&2
+    OVERALL_RC=1
+  fi
+fi
+
+if should_run "360-android"; then
+  if ! capture_360_android; then
+    echo "[360-android] capture failed" >&2
+    OVERALL_RC=1
+  fi
+fi
+
+if should_run "qq-android"; then
+  if ! capture_qq_android; then
+    echo "[qq-android] capture failed" >&2
+    OVERALL_RC=1
+  fi
+fi
+
+if should_run "android-okhttp"; then
+  if ! capture_android_okhttp; then
+    echo "[android-okhttp] capture failed" >&2
     OVERALL_RC=1
   fi
 fi

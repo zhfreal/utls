@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       targets:
-        description: 'Comma-separated targets or "all" (chrome-linux,firefox-linux,opera-linux,edge-linux,safari-macos,ios-safari-simulator,firefox-android,chrome-android,edge-android,opera-android)'
+        description: 'Comma-separated targets or "all" (chrome-linux,firefox-linux,opera-linux,edge-linux,brave-linux,vivaldi-linux,yandex-linux,qq-linux,360-windows,safari-macos,ios-safari-simulator,firefox-android,chrome-android,edge-android,opera-android,brave-android,vivaldi-android,samsung-android,yandex-android,360-android,qq-android,android-okhttp)'
         required: false
         default: 'all'
         type: string
@@ -39,7 +39,11 @@ jobs:
       contains(format(',{0},', inputs.targets), ',chrome-linux,') ||
       contains(format(',{0},', inputs.targets), ',firefox-linux,') ||
       contains(format(',{0},', inputs.targets), ',opera-linux,') ||
-      contains(format(',{0},', inputs.targets), ',edge-linux,')
+      contains(format(',{0},', inputs.targets), ',edge-linux,') ||
+      contains(format(',{0},', inputs.targets), ',brave-linux,') ||
+      contains(format(',{0},', inputs.targets), ',vivaldi-linux,') ||
+      contains(format(',{0},', inputs.targets), ',yandex-linux,') ||
+      contains(format(',{0},', inputs.targets), ',qq-linux,')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -49,6 +53,10 @@ jobs:
           - firefox-linux
           - opera-linux
           - edge-linux
+          - brave-linux
+          - vivaldi-linux
+          - yandex-linux
+          - qq-linux
     env:
       CGO_ENABLED: '0'
       TARGET_SELECTED: >-
@@ -71,6 +79,52 @@ jobs:
       - name: Capture ${{ matrix.target }}
         if: env.TARGET_SELECTED == 'true'
         run: ./scripts/fp-capture/capture-linux-desktop.sh "${{ matrix.target }}" /tmp/fp-capture "_out/${{ matrix.target }}"
+
+      - name: Upload ${{ matrix.target }} artifact
+        if: always() && env.TARGET_SELECTED == 'true' && hashFiles(format('_out/{0}/canonical.json', matrix.target)) != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: fp-${{ matrix.target }}
+          path: _out/${{ matrix.target }}
+          retention-days: 14
+
+  windows-desktop:
+    name: Windows (${{ matrix.target }})
+    timeout-minutes: 20
+    if: >-
+      github.event_name != 'workflow_dispatch' ||
+      inputs.targets == 'all' ||
+      contains(format(',{0},', inputs.targets), ',360-windows,')
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - 360-windows
+    env:
+      CGO_ENABLED: '0'
+      TARGET_SELECTED: >-
+        ${{ github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || contains(format(',{0},', inputs.targets), format(',{0},', matrix.target)) }}
+    steps:
+      - name: Checkout
+        if: env.TARGET_SELECTED == 'true'
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        if: env.TARGET_SELECTED == 'true'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Build fp-capture
+        if: env.TARGET_SELECTED == 'true'
+        shell: pwsh
+        run: go build -o "$env:TEMP\fp-capture.exe" ./cmd/fp-capture
+
+      - name: Capture ${{ matrix.target }}
+        if: env.TARGET_SELECTED == 'true'
+        shell: pwsh
+        run: ./scripts/fp-capture/capture-windows.ps1 -Target "${{ matrix.target }}" -FpCaptureBin "$env:TEMP\fp-capture.exe" -OutDir "_out/${{ matrix.target }}"
 
       - name: Upload ${{ matrix.target }} artifact
         if: always() && env.TARGET_SELECTED == 'true' && hashFiles(format('_out/{0}/canonical.json', matrix.target)) != ''
@@ -150,7 +204,14 @@ jobs:
       contains(format(',{0},', inputs.targets), ',firefox-android,') ||
       contains(format(',{0},', inputs.targets), ',chrome-android,') ||
       contains(format(',{0},', inputs.targets), ',edge-android,') ||
-      contains(format(',{0},', inputs.targets), ',opera-android,')
+      contains(format(',{0},', inputs.targets), ',opera-android,') ||
+      contains(format(',{0},', inputs.targets), ',brave-android,') ||
+      contains(format(',{0},', inputs.targets), ',vivaldi-android,') ||
+      contains(format(',{0},', inputs.targets), ',samsung-android,') ||
+      contains(format(',{0},', inputs.targets), ',yandex-android,') ||
+      contains(format(',{0},', inputs.targets), ',360-android,') ||
+      contains(format(',{0},', inputs.targets), ',qq-android,') ||
+      contains(format(',{0},', inputs.targets), ',android-okhttp,')
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -176,8 +237,44 @@ jobs:
             api-level: 30
             arch: x86
             cores: 2
+          - target: brave-android
+            os: ubuntu-latest
+            api-level: 35
+            arch: x86_64
+            cores: 2
+          - target: vivaldi-android
+            os: ubuntu-latest
+            api-level: 35
+            arch: x86_64
+            cores: 2
+          - target: samsung-android
+            os: ubuntu-latest
+            api-level: 35
+            arch: x86_64
+            cores: 2
+          - target: yandex-android
+            os: ubuntu-latest
+            api-level: 35
+            arch: x86_64
+            cores: 2
+          - target: 360-android
+            os: ubuntu-latest
+            api-level: 35
+            arch: x86_64
+            cores: 2
+          - target: qq-android
+            os: ubuntu-latest
+            api-level: 35
+            arch: x86_64
+            cores: 2
+          - target: android-okhttp
+            os: ubuntu-latest
+            api-level: 35
+            arch: x86_64
+            cores: 2
     env:
       CGO_ENABLED: '0'
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       TARGET_SELECTED: >-
         ${{ github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || contains(format(',{0},', inputs.targets), format(',{0},', matrix.target)) }}
     steps:
@@ -204,10 +301,10 @@ jobs:
 
       - name: Run Android Emulator capture (${{ matrix.target }})
         if: env.TARGET_SELECTED == 'true'
-        # Edge Android ships ARM-only APKs (blocked by Cloudflare on Azure IPs and
-        # incompatible with x86_64 binary translators); capture on a real ARM64 device
-        # via capture-android.sh with FP_ANDROID_USE_REVERSE=1 when updating edge-android.
-        continue-on-error: ${{ matrix.target == 'edge-android' }}
+        # ARM-only Android APKs (edge-android, samsung-android, yandex-android, 360-android,
+        # qq-android) may not run under x86_64 binary translation; capture those on a real ARM64
+        # Android device via capture-android.sh with FP_ANDROID_USE_REVERSE=1.
+        continue-on-error: ${{ matrix.target == 'edge-android' || matrix.target == 'samsung-android' || matrix.target == 'yandex-android' || matrix.target == '360-android' || matrix.target == 'qq-android' }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api-level }}
@@ -274,7 +371,7 @@ jobs:
   aggregate:
     name: Aggregate & Update Fingerprints
     timeout-minutes: 10
-    needs: [linux-desktop, macos-safari, android-mobile, chromium-roots]
+    needs: [linux-desktop, windows-desktop, macos-safari, android-mobile, chromium-roots]
     if: always()
     runs-on: ubuntu-latest
     permissions:
