@@ -692,14 +692,16 @@ func (hs *clientHandshakeState) pickCipherSuite() error {
 	}
 
 	// [UTLS SECTION START]
-	// if hs.c.config.CipherSuites == nil && !fips140tls.Required() && rsaKexCiphers[hs.suite.id] {
-	// 	tlsrsakex.Value() // ensure godebug is initialized
-	// 	tlsrsakex.IncNonDefault()
-	// }
-	// if hs.c.config.CipherSuites == nil && !fips140tls.Required() && tdesCiphers[hs.suite.id] {
-	// 	tls3des.Value() // ensure godebug is initialized
-	// 	tls3des.IncNonDefault()
-	// }
+	// Parroted browser ClientHellos may advertise legacy TLS 1.2 suites (such as
+	// 3DES in Safari/iOS or static RSA key exchange across browsers) for wire
+	// fidelity, but UConn must never negotiate RC4, 3DES, or non-PFS RSA suites
+	// unless the caller explicitly configured CipherSuites.
+	if hs.uconn != nil && hs.c.config.CipherSuites == nil {
+		if disabledCipherSuites[hs.suite.id] || tdesCiphers[hs.suite.id] || rsaKexCiphers[hs.suite.id] {
+			hs.c.sendAlert(alertHandshakeFailure)
+			return fmt.Errorf("tls: server selected disallowed weak cipher suite %#04x", hs.suite.id)
+		}
+	}
 	// [UTLS SECTION END]
 
 	hs.c.cipherSuite = hs.suite.id

@@ -255,17 +255,14 @@ func checkUTLSFingerPrintClientHello(t *testing.T, clientHelloID ClientHelloID, 
 		t.Errorf("UConn from fingerprint has %d length, should have %d", len(generatedUConn.HandshakeState.Hello.Raw), len(uconn.HandshakeState.Hello.Raw))
 	}
 
-	// We can't effectively check the extensions on randomized client hello ids
-	if !(clientHelloID == HelloRandomized || clientHelloID == HelloRandomizedALPN || clientHelloID == HelloRandomizedNoALPN) {
-		for i, originalExtension := range uconn.Extensions {
-			if _, ok := originalExtension.(*UtlsPaddingExtension); ok {
-				// We can't really compare padding extensions in this way
-				continue
-			}
-
-			generatedExtension := generatedUConn.Extensions[i]
-			checkUTLSExtensionsEquality(t, originalExtension, generatedExtension)
+	for i, originalExtension := range uconn.Extensions {
+		if _, ok := originalExtension.(*UtlsPaddingExtension); ok {
+			// We can't really compare padding extensions in this way
+			continue
 		}
+
+		generatedExtension := generatedUConn.Extensions[i]
+		checkUTLSExtensionsEquality(t, originalExtension, generatedExtension)
 	}
 
 	fieldsToTest := []string{
@@ -290,9 +287,8 @@ func TestUTLSFingerprintClientHello(t *testing.T) {
 		HelloVivaldi_8_3,
 		HelloYandex_26_11, HelloYandex_Android_26_3,
 		HelloSamsung_31,
-		Hello360_16_3, Hello360_Android_3_6, HelloQQ_123, HelloUC_15_4,
+		Hello360_Android_3_6, HelloQQ_123,
 		HelloAndroid_15_OkHttp,
-		HelloRandomized, HelloRandomizedALPN, HelloRandomizedNoALPN,
 	}
 
 	serverNames := []string{"foobar"}

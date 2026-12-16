@@ -301,13 +301,6 @@ func TestCapturedFingerprints2026Parity(t *testing.T) {
 			trustAnchors: false,
 		},
 		{
-			name:         "360-windows-16.3",
-			fixture:      "testdata/360_16_3_windows_clienthello.hex",
-			id:           Hello360_16_3,
-			shuffled:     true,
-			trustAnchors: false,
-		},
-		{
 			name:         "360-android-3.6",
 			fixture:      "testdata/360_3_6_android_clienthello.hex",
 			id:           Hello360_Android_3_6,
@@ -325,13 +318,6 @@ func TestCapturedFingerprints2026Parity(t *testing.T) {
 			name:         "qq-android-20.8",
 			fixture:      "testdata/qq20_8_android_clienthello.hex",
 			id:           HelloQQ_123,
-			shuffled:     true,
-			trustAnchors: false,
-		},
-		{
-			name:         "uc-android-15.4",
-			fixture:      "testdata/uc15_4_android_clienthello.hex",
-			id:           HelloUC_15_4,
 			shuffled:     true,
 			trustAnchors: false,
 		},

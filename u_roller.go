@@ -40,9 +40,10 @@ func NewRoller() (*Roller, error) {
 	return &Roller{
 		HelloIDs: []ClientHelloID{
 			HelloChrome_Auto,
+			HelloEdge_Auto,
 			HelloFirefox_Auto,
+			HelloSafari_Auto,
 			HelloIOS_Auto,
-			HelloRandomized,
 		},
 		TcpDialTimeout:      time.Second * time.Duration(tcpDialTimeoutInc),
 		TlsHandshakeTimeout: time.Second * time.Duration(tlsHandshakeTimeoutInc),

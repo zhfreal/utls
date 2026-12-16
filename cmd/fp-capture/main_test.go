@@ -136,22 +136,22 @@ func TestParseRepoFixtures(t *testing.T) {
 		}
 	})
 
-	t.Run("Opera136", func(t *testing.T) {
-		raw := loadFixtureHex(t, filepath.Join("..", "..", "testdata", "opera136_clienthello.hex"))
+	t.Run("Opera142", func(t *testing.T) {
+		raw := loadFixtureHex(t, filepath.Join("..", "..", "testdata", "opera142_linux_clienthello.hex"))
 		sample, err := ParseRawClientHello(raw)
 		if err != nil {
 			t.Fatalf("ParseRawClientHello: %v", err)
 		}
 		if !strings.HasPrefix(sample.JA4, "t13d") {
-			t.Fatalf("unexpected Opera136 JA4: %q", sample.JA4)
+			t.Fatalf("unexpected Opera142 JA4: %q", sample.JA4)
 		}
 		ta := findExt(sample.Extensions, extTrustAnchors)
-		if ta == nil || len(ta.TrustAnchorIDs) != 32 {
+		if ta == nil || len(ta.TrustAnchorIDs) != 28 {
 			got := 0
 			if ta != nil {
 				got = len(ta.TrustAnchorIDs)
 			}
-			t.Fatalf("Opera136 expected 32 trust anchor IDs, got %d", got)
+			t.Fatalf("Opera142 expected 28 trust anchor IDs, got %d", got)
 		}
 	})
 }

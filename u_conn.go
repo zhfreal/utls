@@ -764,8 +764,17 @@ func (uconn *UConn) SetTLSVers(minTLSVers, maxTLSVers uint16, specExtensions []T
 
 	uconn.HandshakeState.Hello.SupportedVersions = makeSupportedVersions(minTLSVers, maxTLSVers)
 	if uconn.config.EncryptedClientHelloConfigList == nil {
-		uconn.config.MinVersion = minTLSVers
-		uconn.config.MaxVersion = maxTLSVers
+		// Never silently lower negotiated TLS version below TLS 1.2 or the
+		// caller's explicitly configured MinVersion (e.g. VersionTLS13), while
+		// keeping the wire SupportedVersionsExtension untouched for mimicry.
+		effectiveMin := max(uconn.config.MinVersion, VersionTLS12)
+		if minTLSVers > effectiveMin {
+			effectiveMin = minTLSVers
+		}
+		uconn.config.MinVersion = effectiveMin
+		if uconn.config.MaxVersion == 0 || maxTLSVers < uconn.config.MaxVersion {
+			uconn.config.MaxVersion = maxTLSVers
+		}
 	}
 
 	return nil

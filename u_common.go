@@ -146,16 +146,8 @@ type ClientHelloID struct {
 	Client string
 
 	// Version specifies version of a mimicked clients (e.g. browsers).
-	// Not used in randomized, custom handshake, and default Go.
+	// Not used in custom handshake and default Go.
 	Version string
-
-	// Seed is only used for randomized fingerprints to seed PRNG.
-	// Must not be modified once set.
-	Seed *PRNGSeed
-
-	// Weights are only used for randomized fingerprints in func
-	// generateRandomizedSpec(). Must not be modified once set.
-	Weights *Weights
 }
 
 func (p *ClientHelloID) Str() string {
@@ -168,25 +160,21 @@ func (p *ClientHelloID) IsSet() bool {
 
 const (
 	// clients
-	helloGolang           = "Golang"
-	helloRandomized       = "Randomized"
-	helloRandomizedALPN   = "Randomized-ALPN"
-	helloRandomizedNoALPN = "Randomized-NoALPN"
-	helloCustom           = "Custom"
-	helloFirefox          = "Firefox"
-	helloChrome           = "Chrome"
-	helloIOS              = "iOS"
-	helloAndroid          = "Android"
-	helloEdge             = "Edge"
-	helloSafari           = "Safari"
-	hello360              = "360Browser"
-	helloQQ               = "QQBrowser"
-	helloOpera            = "Opera"
-	helloBrave            = "Brave"
-	helloVivaldi          = "Vivaldi"
-	helloYandex           = "Yandex"
-	helloSamsung          = "Samsung"
-	helloUC               = "UCBrowser"
+	helloGolang  = "Golang"
+	helloCustom  = "Custom"
+	helloFirefox = "Firefox"
+	helloChrome  = "Chrome"
+	helloIOS     = "iOS"
+	helloAndroid = "Android"
+	helloEdge    = "Edge"
+	helloSafari  = "Safari"
+	hello360     = "360Browser"
+	helloQQ      = "QQBrowser"
+	helloOpera   = "Opera"
+	helloBrave   = "Brave"
+	helloVivaldi = "Vivaldi"
+	helloYandex  = "Yandex"
+	helloSamsung = "Samsung"
 
 	// versions
 	helloAutoVers = "0"
@@ -601,126 +589,68 @@ var (
 	// overwrite your changes to Hello(Config, Session are fine).
 	// You might want to call BuildHandshakeState() before applying any changes.
 	// UConn.Extensions will be completely ignored.
-	HelloGolang = ClientHelloID{helloGolang, helloAutoVers, nil, nil}
+	HelloGolang = ClientHelloID{helloGolang, helloAutoVers}
 
 	// HelloCustom will prepare ClientHello with empty uconn.Extensions so you can fill it with
 	// TLSExtensions manually or use ApplyPreset function
-	HelloCustom = ClientHelloID{helloCustom, helloAutoVers, nil, nil}
-
-	// HelloRandomized* randomly adds/reorders extensions, ciphersuites, etc.
-	HelloRandomized       = ClientHelloID{helloRandomized, helloAutoVers, nil, nil}
-	HelloRandomizedALPN   = ClientHelloID{helloRandomizedALPN, helloAutoVers, nil, nil}
-	HelloRandomizedNoALPN = ClientHelloID{helloRandomizedNoALPN, helloAutoVers, nil, nil}
+	HelloCustom = ClientHelloID{helloCustom, helloAutoVers}
 
 	// The rest will parrot the given browser.
 	HelloFirefox_Auto = HelloFirefox_162
-	HelloFirefox_120  = ClientHelloID{helloFirefox, "120", nil, nil}
-	HelloFirefox_148  = ClientHelloID{helloFirefox, "148", nil, nil}
-	HelloFirefox_157  = ClientHelloID{helloFirefox, "157", nil, nil}
-	HelloFirefox_162  = ClientHelloID{helloFirefox, "162", nil, nil}
+	HelloFirefox_120  = ClientHelloID{helloFirefox, "120"}
+	HelloFirefox_157  = ClientHelloID{helloFirefox, "157"}
+	HelloFirefox_162  = ClientHelloID{helloFirefox, "162"}
 
 	HelloChrome_Auto = HelloChrome_158
 	// Chrome ECH
-	HelloChrome_120 = ClientHelloID{helloChrome, "120", nil, nil}
-	// Chrome w/ ML-KEM curve
-	HelloChrome_131 = ClientHelloID{helloChrome, "131", nil, nil}
-	// Chrome w/ New ALPS codepoint
-	HelloChrome_133 = ClientHelloID{helloChrome, "133", nil, nil}
+	HelloChrome_120 = ClientHelloID{helloChrome, "120"}
+	// Chrome w/ New ALPS codepoint and ML-KEM curve
+	HelloChrome_133 = ClientHelloID{helloChrome, "133"}
 	// Chrome 155.0.8059.40 on macOS, with ML-DSA signatures and a snapshot of
 	// the Chrome Root Store trust anchor IDs. See testdata/chrome155_clienthello.md.
-	HelloChrome_155 = ClientHelloID{helloChrome, "155", nil, nil}
+	HelloChrome_155 = ClientHelloID{helloChrome, "155"}
 	// Chrome 158 (Linux 158.0.8127.88 and Android 158.0.8127.0) with ML-DSA
 	// signatures and the 28 sorted Chrome Root Store trust anchor IDs (major=43).
-	HelloChrome_158 = ClientHelloID{helloChrome, "158", nil, nil}
+	HelloChrome_158 = ClientHelloID{helloChrome, "158"}
 
 	HelloIOS_Auto = HelloIOS_26_5
-	HelloIOS_26_3 = ClientHelloID{helloIOS, "26.3", nil, nil}
-	HelloIOS_26_5 = ClientHelloID{helloIOS, "26.5", nil, nil}
+	HelloIOS_26_3 = ClientHelloID{helloIOS, "26.3"}
+	HelloIOS_26_5 = ClientHelloID{helloIOS, "26.5"}
 
 	HelloAndroid_Auto      = HelloAndroid_15_OkHttp
-	HelloAndroid_14_OkHttp = ClientHelloID{helloAndroid, "14", nil, nil}
-	HelloAndroid_15_OkHttp = ClientHelloID{helloAndroid, "15", nil, nil}
+	HelloAndroid_15_OkHttp = ClientHelloID{helloAndroid, "15"}
 
 	HelloEdge_Auto = HelloEdge_158
-	HelloEdge_155  = ClientHelloID{helloEdge, "155", nil, nil}
-	HelloEdge_158  = ClientHelloID{helloEdge, "158", nil, nil}
+	HelloEdge_155  = ClientHelloID{helloEdge, "155"}
+	HelloEdge_158  = ClientHelloID{helloEdge, "158"}
 
 	HelloSafari_Auto = HelloSafari_27_2
-	HelloSafari_26_3 = ClientHelloID{helloSafari, "26.3", nil, nil}
-	HelloSafari_27_2 = ClientHelloID{helloSafari, "27.2", nil, nil}
+	HelloSafari_26_3 = ClientHelloID{helloSafari, "26.3"}
+	HelloSafari_27_2 = ClientHelloID{helloSafari, "27.2"}
 
-	Hello360_Auto        = Hello360_16_3
-	Hello360_122         = ClientHelloID{hello360, "122", nil, nil}
-	Hello360_16_3        = ClientHelloID{hello360, "16.3", nil, nil}
-	Hello360_Android_3_6 = ClientHelloID{hello360, "Android_3.6", nil, nil}
+	Hello360_Auto        = Hello360_Android_3_6
+	Hello360_Android_3_6 = ClientHelloID{hello360, "Android_3.6"}
 
 	HelloQQ_Auto = HelloQQ_123
-	HelloQQ_123  = ClientHelloID{helloQQ, "123", nil, nil}
+	HelloQQ_123  = ClientHelloID{helloQQ, "123"}
 
 	HelloOpera_Auto        = HelloOpera_142
-	HelloOpera_136         = ClientHelloID{helloOpera, "136", nil, nil}
-	HelloOpera_142         = ClientHelloID{helloOpera, "142", nil, nil}
-	HelloOpera_Android_104 = ClientHelloID{helloOpera, "Android_104", nil, nil}
+	HelloOpera_142         = ClientHelloID{helloOpera, "142"}
+	HelloOpera_Android_104 = ClientHelloID{helloOpera, "Android_104"}
 
 	HelloBrave_Auto = HelloBrave_159
-	HelloBrave_146  = ClientHelloID{helloBrave, "146", nil, nil}
-	HelloBrave_159  = ClientHelloID{helloBrave, "159", nil, nil}
+	HelloBrave_159  = ClientHelloID{helloBrave, "159"}
 
 	HelloVivaldi_Auto = HelloVivaldi_8_3
-	HelloVivaldi_8_3  = ClientHelloID{helloVivaldi, "8.3", nil, nil}
+	HelloVivaldi_8_3  = ClientHelloID{helloVivaldi, "8.3"}
 
 	HelloYandex_Auto         = HelloYandex_26_11
-	HelloYandex_26_11        = ClientHelloID{helloYandex, "26.11", nil, nil}
-	HelloYandex_Android_26_3 = ClientHelloID{helloYandex, "Android_26.3", nil, nil}
+	HelloYandex_26_11        = ClientHelloID{helloYandex, "26.11"}
+	HelloYandex_Android_26_3 = ClientHelloID{helloYandex, "Android_26.3"}
 
 	HelloSamsung_Auto = HelloSamsung_31
-	HelloSamsung_31   = ClientHelloID{helloSamsung, "31", nil, nil}
-
-	HelloUC_Auto = HelloUC_15_4
-	HelloUC_15_4 = ClientHelloID{helloUC, "15.4", nil, nil}
+	HelloSamsung_31   = ClientHelloID{helloSamsung, "31"}
 )
-
-type Weights struct {
-	Extensions_Append_ALPN                             float64
-	TLSVersMax_Set_VersionTLS13                        float64
-	CipherSuites_Remove_RandomCiphers                  float64
-	SigAndHashAlgos_Append_ECDSAWithSHA1               float64
-	SigAndHashAlgos_Append_ECDSAWithP521AndSHA512      float64
-	SigAndHashAlgos_Append_PSSWithSHA256               float64
-	SigAndHashAlgos_Append_PSSWithSHA384_PSSWithSHA512 float64
-	CurveIDs_Append_X25519                             float64
-	CurveIDs_Append_CurveP521                          float64
-	Extensions_Append_Padding                          float64
-	Extensions_Append_Status                           float64
-	Extensions_Append_SCT                              float64
-	Extensions_Append_Reneg                            float64
-	Extensions_Append_EMS                              float64
-	FirstKeyShare_Set_CurveP256                        float64
-	KeyShare_Append_RandomGroups                       float64
-	Extensions_Append_ALPS                             float64
-}
-
-// Do not modify them directly as they may being used. If you
-// want to use your custom weights, please make a copy first.
-var DefaultWeights = Weights{
-	Extensions_Append_ALPN:                             0.7,
-	TLSVersMax_Set_VersionTLS13:                        0.4,
-	CipherSuites_Remove_RandomCiphers:                  0.4,
-	SigAndHashAlgos_Append_ECDSAWithSHA1:               0.63,
-	SigAndHashAlgos_Append_ECDSAWithP521AndSHA512:      0.59,
-	SigAndHashAlgos_Append_PSSWithSHA256:               0.51,
-	SigAndHashAlgos_Append_PSSWithSHA384_PSSWithSHA512: 0.9,
-	CurveIDs_Append_X25519:                             0.71,
-	CurveIDs_Append_CurveP521:                          0.46,
-	Extensions_Append_Padding:                          0.62,
-	Extensions_Append_Status:                           0.74,
-	Extensions_Append_SCT:                              0.46,
-	Extensions_Append_Reneg:                            0.75,
-	Extensions_Append_EMS:                              0.77,
-	FirstKeyShare_Set_CurveP256:                        0.00, // legacy setting
-	KeyShare_Append_RandomGroups:                       0.50,
-	Extensions_Append_ALPS:                             0.33,
-}
 
 // based on spec's GreaseStyle, GREASE_PLACEHOLDER may be replaced by another GREASE value
 // https://tools.ietf.org/html/draft-ietf-tls-grease-01
@@ -754,23 +684,6 @@ func init() {
 			suiteECDHE | suiteTLS12, nil, nil, aeadChaCha20Poly1305},
 		{OLD_TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, 32, 0, 12, ecdheECDSAKA,
 			suiteECDHE | suiteECSign | suiteTLS12, nil, nil, aeadChaCha20Poly1305},
-	}...)
-}
-
-// EnableWeakCiphers allows utls connections to continue in some cases, when weak cipher was chosen.
-// This provides better compatibility with servers on the web, but weakens security. Feel free
-// to use this option if you establish additional secure connection inside of utls connection.
-// This option does not change the shape of parrots (i.e. same ciphers will be offered either way).
-// Must be called before establishing any connections.
-func EnableWeakCiphers() {
-	utlsSupportedCipherSuites = append(cipherSuites, []*cipherSuite{
-		{DISABLED_TLS_RSA_WITH_AES_256_CBC_SHA256, 32, 32, 16, rsaKA,
-			suiteTLS12, cipherAES, macSHA256, nil},
-
-		{DISABLED_TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384, 32, 48, 16, ecdheECDSAKA,
-			suiteECDHE | suiteECSign | suiteTLS12 | suiteSHA384, cipherAES, utlsMacSHA384, nil},
-		{DISABLED_TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384, 32, 48, 16, ecdheRSAKA,
-			suiteECDHE | suiteTLS12 | suiteSHA384, cipherAES, utlsMacSHA384, nil},
 	}...)
 }
 

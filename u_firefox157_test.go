@@ -44,14 +44,11 @@ func TestModernBrowserAutoDefaults(t *testing.T) {
 	if HelloSamsung_Auto != HelloSamsung_31 {
 		t.Fatalf("HelloSamsung_Auto = %s, want %s", HelloSamsung_Auto.Str(), HelloSamsung_31.Str())
 	}
-	if Hello360_Auto != Hello360_16_3 {
-		t.Fatalf("Hello360_Auto = %s, want %s", Hello360_Auto.Str(), Hello360_16_3.Str())
+	if Hello360_Auto != Hello360_Android_3_6 {
+		t.Fatalf("Hello360_Auto = %s, want %s", Hello360_Auto.Str(), Hello360_Android_3_6.Str())
 	}
 	if HelloQQ_Auto != HelloQQ_123 {
 		t.Fatalf("HelloQQ_Auto = %s, want %s", HelloQQ_Auto.Str(), HelloQQ_123.Str())
-	}
-	if HelloUC_Auto != HelloUC_15_4 {
-		t.Fatalf("HelloUC_Auto = %s, want %s", HelloUC_Auto.Str(), HelloUC_15_4.Str())
 	}
 }
 
