@@ -197,7 +197,7 @@ jobs:
 
   android-mobile:
     name: Android (${{ matrix.target }})
-    timeout-minutes: 25
+    timeout-minutes: 35
     if: >-
       github.event_name != 'workflow_dispatch' ||
       inputs.targets == 'all' ||
@@ -264,9 +264,12 @@ jobs:
             cores: 2
           - target: qq-android
             os: ubuntu-latest
-            api-level: 36
-            arch: x86_64
-            cores: 2
+            api-level: 34
+            target-image: default
+            arch: arm64-v8a
+            cores: 4
+            emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -accel off
+            emulator-boot-timeout: 1200
           - target: android-okhttp
             os: ubuntu-latest
             api-level: 35
@@ -306,13 +309,17 @@ jobs:
         # Android device via capture-android.sh with FP_ANDROID_USE_REVERSE=1.
         continue-on-error: ${{ matrix.target == 'edge-android' || matrix.target == 'samsung-android' || matrix.target == 'yandex-android' || matrix.target == '360-android' || matrix.target == 'qq-android' }}
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          FP_ANDROID_WAIT_SCALE: ${{ matrix.arch == 'arm64-v8a' && '3' || '1' }}
+          FP_ANDROID_CAPTURE_TIMEOUT: ${{ matrix.arch == 'arm64-v8a' && '600s' || '240s' }}
         with:
           api-level: ${{ matrix.api-level }}
-          target: google_apis
+          target: ${{ matrix.target-image || 'google_apis' }}
           arch: ${{ matrix.arch }}
           cores: ${{ matrix.cores }}
           profile: pixel_6
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: ${{ matrix.emulator-options || '-no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim' }}
+          emulator-boot-timeout: ${{ matrix.emulator-boot-timeout || 600 }}
           disable-animations: true
           script: ./scripts/fp-capture/capture-android.sh /tmp/fp-capture _out "${{ matrix.target }}"
 

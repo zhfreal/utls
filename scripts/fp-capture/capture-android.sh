@@ -1149,7 +1149,7 @@ capture_generic_android_browser() {
     echo "[$target] Downloading APK: $apk_url"
     local apk_path="$WORK_DIR/${target}.apk"
     curl -fsSL --connect-timeout 20 --max-time 300 --retry 2 -A "Mozilla/5.0 (Linux; Android 14)" -o "$apk_path" "$apk_url" || return 1
-    run_with_timeout 180 adb install -r -g "$apk_path" || return 1
+    run_with_timeout $((180 * wait_scale)) adb install -r -g "$apk_path" || return 1
   fi
 
   local pkg_ver
