@@ -660,6 +660,134 @@ PY
   echo "[$target] Capture succeeded -> $target_out/canonical.json"
 }
 
+resolve_pureapk_apk() {
+  local pkg="$1"
+  local abi="${2:-arm64-v8a}"
+  local api_level="${3:-29}"
+  python3 - "$pkg" "$abi" "$api_level" <<'PY'
+import re, sys, urllib.request
+
+pkg = sys.argv[1]
+abi = sys.argv[2]
+api_level = sys.argv[3]
+url = f"https://api.pureapk.com/m/v3/cms/app_version?hl=en-US&package_name={pkg}"
+headers = {
+    "x-cv": "3172501",
+    "x-sv": api_level,
+    "x-abis": abi,
+    "x-gp": "1",
+}
+req = urllib.request.Request(url, headers=headers)
+with urllib.request.urlopen(req, timeout=20) as r:
+    raw = r.read().decode("latin1")
+
+def ver_key(v):
+    return tuple(int(p) for p in v.split("."))
+
+versions = sorted(set(re.findall(r"\b\d+(?:\.\d+){3}\b", raw)), key=ver_key, reverse=True)
+dl_pat = re.compile(
+    r"(X?APKJ)..(https?://[-a-zA-Z0-9@:%._+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b[-a-zA-Z0-9()@:%_+.~#?&/=]*)",
+    re.S,
+)
+
+monolithic = []
+bundles = []
+seen_urls = set()
+for ver in versions[:10]:
+    m_rec = re.search(r"[^\d]" + re.escape(ver) + r":(.{1,8192})", raw, re.S)
+    if not m_rec:
+        continue
+    m_dl = dl_pat.search(m_rec.group(1))
+    if not m_dl:
+        continue
+    kind, dl_url = m_dl.group(1), m_dl.group(2)
+    if dl_url in seen_urls:
+        continue
+    seen_urls.add(dl_url)
+    sys.stderr.write(f"[pureapk] candidate {pkg} ver={ver} kind={kind}\n")
+    entry = f"{ver}|{kind}|{dl_url}"
+    if kind == "APKJ":
+        monolithic.append(entry)
+    else:
+        bundles.append(entry)
+
+results = (monolithic + bundles)[:3]
+if not results:
+    sys.stderr.write(f"[pureapk] no APK/XAPK candidates found for {pkg} (abi={abi}, sv={api_level})\n")
+    sys.exit(1)
+
+for line in results:
+    print(line)
+PY
+}
+
+install_pureapk_apk() {
+  local target="$1"
+  local pkg="$2"
+  local resolved="$3"
+
+  local resolved_ver="${resolved%%|*}"
+  local rest="${resolved#*|}"
+  local kind="${rest%%|*}"
+  local dl_url="${rest#*|}"
+
+  local apk_dir="$WORK_DIR/${target}-pureapk"
+  rm -rf "$apk_dir"
+  mkdir -p "$apk_dir"
+  local pkg_file="$apk_dir/package.bin"
+
+  echo "[$target] Downloading ${kind} ($pkg $resolved_ver) from APKPure API..."
+  curl -fsSL --connect-timeout 20 --max-time 240 --speed-time 30 --speed-limit 200000 --retry 3 -o "$pkg_file" "$dl_url" || return 1
+
+  local apks=()
+  if python3 - "$pkg_file" "$apk_dir" <<'PY'
+import os, sys, zipfile
+pkg_file, out_dir = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(pkg_file) as z:
+    names = z.namelist()
+    nested_apks = [n for n in names if n.lower().endswith(".apk") and "/" not in n.strip("/")]
+    if nested_apks:
+        for n in nested_apks:
+            dst = os.path.join(out_dir, os.path.basename(n))
+            with z.open(n) as src, open(dst, "wb") as f:
+                while True:
+                    chunk = src.read(1048576)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+        print("XAPK")
+    elif "AndroidManifest.xml" in names:
+        print("APK")
+    else:
+        raise RuntimeError(f"Unrecognized archive layout: {names[:10]}")
+PY
+  then
+    :
+  else
+    return 1
+  fi
+
+  local extracted
+  extracted="$(find "$apk_dir" -maxdepth 1 -name '*.apk' -type f | sort)"
+  if [[ -n "$extracted" ]]; then
+    while IFS= read -r f; do
+      [[ -n "$f" ]] && apks+=("$f")
+    done <<< "$extracted"
+    echo "[$target] Installing ${#apks[@]} split APKs from XAPK via adb install-multiple..."
+    if ! run_with_timeout 360 adb install-multiple -r -g "${apks[@]}" 2>&1; then
+      echo "[$target] install-multiple failed, retrying with -d..." >&2
+      run_with_timeout 360 adb install-multiple -r -d -g "${apks[@]}" || return 1
+    fi
+  else
+    mv "$pkg_file" "$apk_dir/base.apk"
+    echo "[$target] Installing monolithic APKPure APK via adb install..."
+    if ! run_with_timeout 360 adb install -r -g "$apk_dir/base.apk" 2>&1; then
+      echo "[$target] adb install failed, retrying with -d..." >&2
+      run_with_timeout 360 adb install -r -d -g "$apk_dir/base.apk" || return 1
+    fi
+  fi
+}
+
 capture_edge_android() {
   local target="edge-android"
   local target_out="$OUT_DIR/$target"
@@ -685,17 +813,19 @@ capture_edge_android() {
   fi
 
   if [[ "$installed" -ne 1 ]]; then
-    echo "[$target] Attempting standalone Edge APK download from APKPure..."
-    if curl -fsSL --connect-timeout 20 --max-time 240 --retry 2 -A "Mozilla/5.0" -o "$edge_apk" "https://d.apkpure.com/b/APK/com.microsoft.emmx?version=latest" && \
-       python3 -c 'import zipfile,sys; zipfile.ZipFile(sys.argv[1]).namelist()' "$edge_apk" >/dev/null 2>&1; then
-      echo "[$target] Installing standalone APKPure Edge APK via adb install..."
-      if run_with_timeout 240 adb install -r -g "$edge_apk" 2>&1; then
-        installed=1
-      else
-        echo "[$target] APKPure Edge adb install failed, falling back to Aptoide..." >&2
-      fi
+    echo "[$target] Resolving latest monolithic Edge arm64-v8a APK from APKPure API..."
+    local pureapk_resolved=""
+    if pureapk_resolved="$(resolve_pureapk_apk com.microsoft.emmx arm64-v8a 29)"; then
+      while IFS= read -r line; do
+        [[ -z "$line" ]] && continue
+        if install_pureapk_apk "$target" "com.microsoft.emmx" "$line"; then
+          installed=1
+          break
+        fi
+        echo "[$target] APKPure API candidate install failed, trying next candidate..." >&2
+      done <<< "$pureapk_resolved"
     else
-      echo "[$target] APKPure Edge download unavailable, falling back to Aptoide..." >&2
+      echo "[$target] APKPure API lookup unavailable, falling back to Aptoide..." >&2
     fi
   fi
 
