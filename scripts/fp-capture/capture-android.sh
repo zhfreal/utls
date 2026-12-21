@@ -850,8 +850,10 @@ capture_edge_android() {
   echo "[$target] Installed com.microsoft.emmx version=$edge_ver arch=$edge_arch"
 
   if [[ "${FP_ANDROID_USE_EXISTING:-0}" != "1" ]]; then
-    adb shell 'echo "_ --disable-fre --no-first-run --disable-quic --no-default-browser-check" > /data/local/tmp/chrome-command-line'
-    adb shell 'echo "_ --disable-fre --no-first-run --disable-quic --no-default-browser-check" > /data/local/tmp/edge-command-line'
+    # Quote the host-resolver-rules value so Chromium's CommandLine parser keeps the space inside MAP.
+    adb shell "printf '%s\n' '_ --disable-fre --no-first-run --disable-quic --no-default-browser-check --host-resolver-rules=\"MAP ${SNI_HOST} ${EXPECTED_SNI_IP}\" --js-flags=--jitless' > /data/local/tmp/chrome-command-line"
+    adb shell "printf '%s\n' '_ --disable-fre --no-first-run --disable-quic --no-default-browser-check --host-resolver-rules=\"MAP ${SNI_HOST} ${EXPECTED_SNI_IP}\" --js-flags=--jitless' > /data/local/tmp/edge-command-line"
+    adb shell "chmod 644 /data/local/tmp/chrome-command-line /data/local/tmp/edge-command-line" || true
     adb shell am set-debug-app --persistent com.microsoft.emmx || true
   fi
 
