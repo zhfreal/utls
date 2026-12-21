@@ -149,6 +149,23 @@ PY
     local deb_path="$WORK_DIR/qqbrowser.deb"
     curl -fsSL --connect-timeout 20 --max-time 180 --retry 2 -o "$deb_path" "$deb_url"
     sudo apt-get update -qq
+    if ! dpkg -s libu2f-udev >/dev/null 2>&1 && ! apt-cache show libu2f-udev >/dev/null 2>&1; then
+      # Ubuntu 26.04+ dropped libu2f-udev (udev ships FIDO/U2F rules natively),
+      # but QQ Browser's .deb still declares Depends: libu2f-udev.
+      local dummy_dir="$WORK_DIR/libu2f-udev-dummy"
+      mkdir -p "$dummy_dir/DEBIAN"
+      cat > "$dummy_dir/DEBIAN/control" <<'EOF'
+Package: libu2f-udev
+Version: 1.1.10-3.2+dummy1
+Section: misc
+Priority: optional
+Architecture: all
+Maintainer: fp-capture <noreply@example.test>
+Description: Dummy transitional package for libu2f-udev on Ubuntu 26.04+
+EOF
+      dpkg-deb --build "$dummy_dir" "$WORK_DIR/libu2f-udev-dummy.deb" >/dev/null
+      sudo dpkg -i "$WORK_DIR/libu2f-udev-dummy.deb"
+    fi
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq gsettings-desktop-schemas "$deb_path"
   fi
 }

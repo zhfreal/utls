@@ -249,22 +249,22 @@ jobs:
             cores: 2
           - target: samsung-android
             os: ubuntu-latest
-            api-level: 35
+            api-level: 36
             arch: x86_64
             cores: 2
           - target: yandex-android
             os: ubuntu-latest
-            api-level: 35
+            api-level: 36
             arch: x86_64
             cores: 2
           - target: 360-android
             os: ubuntu-latest
-            api-level: 35
+            api-level: 36
             arch: x86_64
             cores: 2
           - target: qq-android
             os: ubuntu-latest
-            api-level: 35
+            api-level: 36
             arch: x86_64
             cores: 2
           - target: android-okhttp
