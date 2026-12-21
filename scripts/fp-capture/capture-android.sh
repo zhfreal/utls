@@ -1375,7 +1375,7 @@ PY
 }
 
 capture_qq_android() {
-  local apk_url="${FP_QQ_APK_URL:-https://mdc.html5.qq.com/d/directdown.jsp?channel_id=10349}"
+  local apk_url="${FP_QQ_APK_URL:-https://mdc.html5.qq.com/directdown?app=qqbrowser&channel=11505&is64=true}"
   capture_generic_android_browser "qq-android" "qq-android" "com.tencent.mtt" "$apk_url" ""
 }
 
