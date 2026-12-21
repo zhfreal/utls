@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       targets:
-        description: 'Comma-separated targets or "all" (chrome-linux,firefox-linux,opera-linux,edge-linux,brave-linux,vivaldi-linux,yandex-linux,qq-linux,360-windows,safari-macos,ios-safari-simulator,firefox-android,chrome-android,edge-android,opera-android,brave-android,vivaldi-android,samsung-android,yandex-android,360-android,qq-android,android-okhttp)'
+        description: 'Comma-separated targets or "all" (chrome-linux,firefox-linux,opera-linux,edge-linux,brave-linux,vivaldi-linux,yandex-linux,qq-linux,360-windows,safari-macos,ios-safari-simulator,firefox-android,chrome-android,edge-android,opera-android,brave-android,vivaldi-android,samsung-android,yandex-android,360-android,android-okhttp)'
         required: false
         default: 'all'
         type: string
@@ -210,7 +210,6 @@ jobs:
       contains(format(',{0},', inputs.targets), ',samsung-android,') ||
       contains(format(',{0},', inputs.targets), ',yandex-android,') ||
       contains(format(',{0},', inputs.targets), ',360-android,') ||
-      contains(format(',{0},', inputs.targets), ',qq-android,') ||
       contains(format(',{0},', inputs.targets), ',android-okhttp,')
     runs-on: ${{ matrix.os }}
     strategy:
@@ -262,11 +261,6 @@ jobs:
             api-level: 36
             arch: x86_64
             cores: 2
-          - target: qq-android
-            os: ubuntu-latest
-            api-level: 36
-            arch: x86_64
-            cores: 2
           - target: android-okhttp
             os: ubuntu-latest
             api-level: 35
@@ -301,10 +295,11 @@ jobs:
 
       - name: Run Android Emulator capture (${{ matrix.target }})
         if: env.TARGET_SELECTED == 'true'
-        # ARM-only Android APKs (edge-android, samsung-android, yandex-android, 360-android,
-        # qq-android) may not run under x86_64 binary translation; capture those on a real ARM64
-        # Android device via capture-android.sh with FP_ANDROID_USE_REVERSE=1.
-        continue-on-error: ${{ matrix.target == 'edge-android' || matrix.target == 'samsung-android' || matrix.target == 'yandex-android' || matrix.target == '360-android' || matrix.target == 'qq-android' }}
+        # ARM-only Android APKs (edge-android, samsung-android, yandex-android, 360-android)
+        # may not run under x86_64 binary translation; qq-android explicitly blocks x86_64
+        # hosts at runtime and is captured on a real ARM64 Android phone/tablet via
+        # scripts/fp-capture/capture-android-device.sh.
+        continue-on-error: ${{ matrix.target == 'edge-android' || matrix.target == 'samsung-android' || matrix.target == 'yandex-android' || matrix.target == '360-android' }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api-level }}
