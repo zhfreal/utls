@@ -271,3 +271,20 @@ func TestSecurityHardening_RemovedUnsafePresetsRejected(t *testing.T) {
 		}
 	}
 }
+
+func TestSecurityHardening_SetTLSVersConflict(t *testing.T) {
+	c1, c2 := net.Pipe()
+	defer c1.Close()
+	defer c2.Close()
+
+	uconn := UClient(c1, &Config{
+		ServerName: "example.com",
+		MinVersion: VersionTLS13,
+	}, HelloCustom)
+	if err := uconn.SetTLSVers(VersionTLS12, VersionTLS12, nil); err == nil {
+		t.Fatal("SetTLSVers(TLS1.2, TLS1.2) with MinVersion=TLS1.3 unexpectedly succeeded")
+	}
+	if uconn.config.MinVersion != VersionTLS13 || uconn.config.MaxVersion != 0 {
+		t.Fatalf("SetTLSVers mutated config on error: min=0x%X max=0x%X", uconn.config.MinVersion, uconn.config.MaxVersion)
+	}
+}
