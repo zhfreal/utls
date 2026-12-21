@@ -664,22 +664,22 @@ resolve_pureapk_apk() {
   local pkg="$1"
   local abi="${2:-arm64-v8a}"
   local api_level="${3:-29}"
-  python3 - "$pkg" "$abi" "$api_level" <<'PY'
-import re, sys, urllib.request
+  local resp_file="$WORK_DIR/pureapk-${pkg}.bin"
+  curl -fsSL --connect-timeout 15 --max-time 30 --retry 2 \
+    -H "User-Agent: okhttp/4.12.0" \
+    -H "x-cv: 3172501" \
+    -H "x-sv: ${api_level}" \
+    -H "x-abis: ${abi}" \
+    -H "x-gp: 1" \
+    -o "$resp_file" \
+    "https://api.pureapk.com/m/v3/cms/app_version?hl=en-US&package_name=${pkg}" || return 1
 
-pkg = sys.argv[1]
-abi = sys.argv[2]
-api_level = sys.argv[3]
-url = f"https://api.pureapk.com/m/v3/cms/app_version?hl=en-US&package_name={pkg}"
-headers = {
-    "x-cv": "3172501",
-    "x-sv": api_level,
-    "x-abis": abi,
-    "x-gp": "1",
-}
-req = urllib.request.Request(url, headers=headers)
-with urllib.request.urlopen(req, timeout=20) as r:
-    raw = r.read().decode("latin1")
+  python3 - "$pkg" "$abi" "$api_level" "$resp_file" <<'PY'
+import re, sys
+
+pkg, abi, api_level, resp_file = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+with open(resp_file, "rb") as f:
+    raw = f.read().decode("latin1")
 
 def ver_key(v):
     return tuple(int(p) for p in v.split("."))
@@ -737,7 +737,7 @@ install_pureapk_apk() {
   local pkg_file="$apk_dir/package.bin"
 
   echo "[$target] Downloading ${kind} ($pkg $resolved_ver) from APKPure API..."
-  curl -fsSL --connect-timeout 20 --max-time 240 --speed-time 30 --speed-limit 200000 --retry 3 -o "$pkg_file" "$dl_url" || return 1
+  curl -fsSL --connect-timeout 20 --max-time 240 --speed-time 30 --speed-limit 200000 --retry 3 -H "User-Agent: okhttp/4.12.0" -o "$pkg_file" "$dl_url" || return 1
 
   local apks=()
   if python3 - "$pkg_file" "$apk_dir" <<'PY'
